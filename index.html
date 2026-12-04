@@ -509,7 +509,7 @@ function charger(src){
 }
 async function lignesVotes(){
   const votes = await api.listeVotes();
-  const nomDe = id => { const c = etat.candidats.find(x => x.id===id); return c ? `N° ${c.numero} - ${c.prenom} (${c.classe})` : "(supprimée)"; };
+  const nomDe = id => { const c = etat.candidats.find(x => x.id===id); return c ? `N° ${c.numero}` + (c.prenom ? ` - ${c.prenom}` : "") + (c.classe ? ` (${c.classe})` : "") : "(supprimée)"; };
   return votes.map(v => ({ "Date":new Date(v.created_at).toLocaleString("fr-FR"), "Prénom":v.prenom||"", "Nom":v.nom||"", "E-mail":v.email||"",
     "1re place":nomDe(v.premier), "2e place":nomDe(v.deuxieme), "3e place":nomDe(v.troisieme) }));
 }
@@ -568,8 +568,8 @@ function vueClassement(){
 }
 
 function modifierFiche(c){
-  const prenom = h("input",{type:"text", maxlength:"30", required:true, value:c.prenom||""});
-  const classe = h("input",{type:"text", maxlength:"20", required:true, value:c.classe||""});
+  const prenom = h("input",{type:"text", maxlength:"30", placeholder:"(facultatif)", value:c.prenom||""});
+  const classe = h("input",{type:"text", maxlength:"20", placeholder:"(facultatif)", value:c.classe||""});
   const titre = h("input",{type:"text", maxlength:"60", value:c.titre||""});
   const apercu = h("img",{class:"apercu", alt:"", src:c.photo_url});
   const fichier = h("input",{type:"file", accept:"image/*", hidden:true, onchange:() => { const f = fichier.files[0]; if (f) apercu.src = URL.createObjectURL(f); }});
@@ -607,8 +607,8 @@ function vueAdmin(){
       h("label",{},"E-mail"), email, h("label",{},"Mot de passe"), mdp,
       h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Se connecter")))];
   }
-  const prenom = h("input",{type:"text", maxlength:"30", required:true});
-  const classe = h("input",{type:"text", maxlength:"20", required:true, placeholder:"CE1 A", value:etat.derniereClasse||""});
+  const prenom = h("input",{type:"text", maxlength:"30", placeholder:"(facultatif)"});
+  const classe = h("input",{type:"text", maxlength:"20", placeholder:"(facultatif) CE1 A", value:etat.derniereClasse||""});
   const titre = h("input",{type:"text", maxlength:"60", placeholder:"(facultatif)"});
   const apercu = h("img",{class:"apercu", alt:"", hidden:true});
   const fichier = h("input",{type:"file", accept:"image/*", hidden:true, onchange:() => {
@@ -636,6 +636,7 @@ function vueAdmin(){
         h("button",{class:"btn", type:"button", onclick:() => choisir(true)},"📷 Prendre la photo"),
         h("button",{class:"btn sec", type:"button", onclick:() => choisir(false)},"🖼️ Galerie")),
       fichier, apercu,
+      h("p",{class:"aide", style:"margin:10px 0 0"},"Seule la photo est obligatoire : le reste peut être complété plus tard avec le crayon."),
       h("label",{},"Prénom de l'enfant"), prenom, h("label",{},"Classe (gardée pour la suivante)"), classe,
       h("label",{},"Nom de l'œuvre"), titre,
       h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Enregistrer et suivante"))),
@@ -659,9 +660,9 @@ function vueAdmin(){
       h("p",{class:"aide"},"Les prénoms et classes ne sont visibles qu'ici : le public ne voit que « Hanoukia n° … »."),
       h("div",{class:"liste"}, etat.candidats.length ? etat.candidats.map(c => h("div",{class:"ligne"},
         h("div",{class:"r"},c.numero), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
-        h("div",{class:"qui"}, h("b",{},c.prenom), h("small",{},c.classe + (c.titre ? " · "+c.titre : ""))),
+        h("div",{class:"qui"}, h("b",{},c.prenom || "(prénom à compléter)"), h("small",{},[c.classe, c.titre].filter(Boolean).join(" · ") || "fiche à compléter")),
         h("button",{class:"btn sec", "aria-label":"Modifier", onclick:() => modifierFiche(c)},"✏️"),
-        h("button",{class:"btn danger", onclick:() => confirm(`Supprimer la Hanoukia de ${c.prenom} ? Les votes qui la citent seront supprimés aussi.`) && action(() => api.supprimer(c), "Supprimée")},"🗑️")))
+        h("button",{class:"btn danger", onclick:() => confirm(`Supprimer la Hanoukia n° ${c.numero}${c.prenom ? " de "+c.prenom : ""} ? Les votes qui la citent seront supprimés aussi.`) && action(() => api.supprimer(c), "Supprimée")},"🗑️")))
         : h("p",{class:"aide"},"Aucun participant pour l'instant."))),
     h("div",{class:"panneau"},
       h("h2",{},"🗳️ Liste des votes"),
