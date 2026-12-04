@@ -186,6 +186,7 @@ const CONFIG = {
 /* ============================================================= */
 
 const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY;
+const APPLI = new URLSearchParams(location.search).has("appli");   // ouvert depuis l'appli Android
 const MEDAILLES = ["🥇","🥈","🥉"];
 const POINTS = [3,2,1];
 const $ = s => document.querySelector(s);
@@ -225,8 +226,8 @@ function toast(msg){
 }
 
 /* ---------- État ---------- */
-const etat = { onglet:"galerie", candidats:[], classement:[], ouvert:true, votants:0,
-  choix:[], aVote:null, tour:1, sponsor:true, fin:null, ouvertBrut:true, profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
+const etat = { onglet: APPLI ? "admin" : "galerie", candidats:[], classement:[], ouvert:true, votants:0,
+  choix:[], derniereClasse:"", aVote:null, tour:1, sponsor:true, fin:null, ouvertBrut:true, profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
 let api;
 
 /* ---------- Accès aux données : Supabase ---------- */
@@ -274,6 +275,18 @@ function apiSupabase(sb){
       const url = sb.storage.from("photos").getPublicUrl(chemin).data.publicUrl;
       const { error } = await sb.from("candidates").insert({ ...fiche, photo_url:url });
       if (error) throw error;
+    },
+    async modifier(c, fiche, blob){
+      const maj = { ...fiche };
+      if (blob){
+        const chemin = uuid() + ".jpg";
+        const up = await sb.storage.from("photos").upload(chemin, blob, { contentType:"image/jpeg" });
+        if (up.error) throw up.error;
+        maj.photo_url = sb.storage.from("photos").getPublicUrl(chemin).data.publicUrl;
+      }
+      const { error } = await sb.from("candidates").update(maj).eq("id", c.id);
+      if (error) throw error;
+      if (blob) await sb.storage.from("photos").remove([c.photo_url.split("/").pop()]);
     },
     async supprimer(c){
       const { error } = await sb.from("candidates").delete().eq("id", c.id);
@@ -329,6 +342,7 @@ function apiDemo(){
     async connexion(){ admin = true; },
     async deconnexion(){ admin = false; },
     async ajouter(fiche, blob){ candidats.push({ id:uuid(), numero:++n, ...fiche, photo_url:URL.createObjectURL(blob) }); },
+    async modifier(c, fiche, blob){ const x = candidats.find(y => y.id===c.id); Object.assign(x, fiche); if (blob) x.photo_url = URL.createObjectURL(blob); },
     async supprimer(c){ candidats.splice(candidats.findIndex(x=>x.id===c.id),1); votes = votes.filter(v=>!v.includes(c.id)); },
     async ouvrir(b){ ouvert = b; },
     async montrerSponsor(b){ sponsor = b; },
@@ -553,6 +567,32 @@ function vueClassement(){
   return out;
 }
 
+function modifierFiche(c){
+  const prenom = h("input",{type:"text", maxlength:"30", required:true, value:c.prenom||""});
+  const classe = h("input",{type:"text", maxlength:"20", required:true, value:c.classe||""});
+  const titre = h("input",{type:"text", maxlength:"60", value:c.titre||""});
+  const apercu = h("img",{class:"apercu", alt:"", src:c.photo_url});
+  const fichier = h("input",{type:"file", accept:"image/*", hidden:true, onchange:() => { const f = fichier.files[0]; if (f) apercu.src = URL.createObjectURL(f); }});
+  const fermer = () => boite.remove();
+  const boite = h("div",{id:"profil"}, h("form",{class:"panneau", onsubmit:async e => {
+      e.preventDefault();
+      const bouton = e.target.querySelector("button[type=submit]"); bouton.disabled = true; bouton.textContent = "Envoi…";
+      try {
+        const blob = fichier.files[0] ? await compresser(fichier.files[0]) : null;
+        await api.modifier(c, { prenom:prenom.value.trim(), classe:classe.value.trim(), titre:titre.value.trim()||null }, blob);
+        fermer(); toast("Fiche modifiée"); await rafraichir(true);
+      } catch (err) { console.error(err); toast("Modification impossible : " + (err.message||"erreur")); bouton.disabled = false; bouton.textContent = "Enregistrer"; }
+    }},
+    h("h2",{},"✏️ Hanoukia n° "+c.numero),
+    apercu, fichier,
+    h("div",{class:"rangee"}, h("button",{class:"btn sec", type:"button", onclick:() => fichier.click()},"🖼️ Changer la photo")),
+    h("label",{},"Prénom de l'enfant"), prenom, h("label",{},"Classe"), classe, h("label",{},"Nom de l'œuvre"), titre,
+    h("p",{class:"mention"},"Les votes déjà reçus par cette Hanoukia sont conservés."),
+    h("div",{class:"rangee"},
+      h("button",{class:"btn", type:"submit"},"Enregistrer"),
+      h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))));
+  document.body.append(boite);
+}
 function vueAdmin(){
   if (!etat.admin){
     const email = h("input",{type:"email", autocomplete:"username", placeholder:"direction@…"});
@@ -568,17 +608,37 @@ function vueAdmin(){
       h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Se connecter")))];
   }
   const prenom = h("input",{type:"text", maxlength:"30", required:true});
-  const classe = h("input",{type:"text", maxlength:"20", required:true, placeholder:"CE1 A"});
+  const classe = h("input",{type:"text", maxlength:"20", required:true, placeholder:"CE1 A", value:etat.derniereClasse||""});
   const titre = h("input",{type:"text", maxlength:"60", placeholder:"(facultatif)"});
   const apercu = h("img",{class:"apercu", alt:"", hidden:true});
-  const fichier = h("input",{type:"file", accept:"image/*", required:true, onchange:() => {
+  const fichier = h("input",{type:"file", accept:"image/*", hidden:true, onchange:() => {
     const f = fichier.files[0]; apercu.hidden = !f; if (f) apercu.src = URL.createObjectURL(f);
   }});
+  const choisir = camera => { if (camera) fichier.setAttribute("capture","environment"); else fichier.removeAttribute("capture"); fichier.click(); };
   const action = async (fn, ok) => { try { await fn(); if (ok) toast(ok); await rafraichir(true); } catch (e) { console.error(e); toast("Action refusée : " + (e.message||"erreur")); } };
   const pad = n => String(n).padStart(2,"0");
   const local = iso => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const champFin = h("input",{type:"datetime-local", value:etat.fin ? local(etat.fin) : "", style:"width:100%;padding:12px;border-radius:12px;border:1px solid var(--bord);background:#0b143799;color-scheme:dark"});
   return [
+    h("form",{class:"panneau", onsubmit:async e => {
+        e.preventDefault();
+        if (!fichier.files[0]) return toast("Ajoute d'abord la photo de la Hanoukia.");
+        const bouton = e.target.querySelector("button[type=submit]"); bouton.disabled = true; bouton.textContent = "Envoi…";
+        try {
+          const blob = await compresser(fichier.files[0]);
+          etat.derniereClasse = classe.value.trim();
+          await api.ajouter({ prenom:prenom.value.trim(), classe:etat.derniereClasse, titre:titre.value.trim()||null }, blob);
+          toast("Hanoukia ajoutée 🕎 À la suivante !"); await rafraichir(true); scrollTo({ top:0 });
+        } catch (err) { console.error(err); toast("Ajout impossible : " + (err.message||"erreur")); bouton.disabled = false; bouton.textContent = "Enregistrer et suivante"; }
+      }},
+      h("h2",{},"➕ Ajout rapide d'une Hanoukia"),
+      h("div",{class:"rangee", style:"margin-top:0"},
+        h("button",{class:"btn", type:"button", onclick:() => choisir(true)},"📷 Prendre la photo"),
+        h("button",{class:"btn sec", type:"button", onclick:() => choisir(false)},"🖼️ Galerie")),
+      fichier, apercu,
+      h("label",{},"Prénom de l'enfant"), prenom, h("label",{},"Classe (gardée pour la suivante)"), classe,
+      h("label",{},"Nom de l'œuvre"), titre,
+      h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Enregistrer et suivante"))),
     h("div",{class:"panneau"},
       h("h2",{},"⏳ Fin des votes"),
       h("p",{class:"aide"}, etat.fin ? "Fin programmée le " + new Date(etat.fin).toLocaleString("fr-FR",{dateStyle:"full", timeStyle:"short"}) + ". Les votes se ferment tout seuls à cette heure." : "Aucune date de fin : pas de compte à rebours affiché."),
@@ -594,33 +654,21 @@ function vueAdmin(){
         h("button",{class:"btn", onclick:() => action(() => api.ouvrir(!etat.ouvertBrut), etat.ouvertBrut ? "Votes fermés" : "Votes ouverts")}, etat.ouvertBrut ? "Fermer les votes" : "Ouvrir les votes"),
         h("button",{class:"btn sec", onclick:() => action(() => api.montrerSponsor(!etat.sponsor), etat.sponsor ? "Rubrique sponsor masquée" : "Rubrique sponsor visible")}, etat.sponsor ? "Masquer le sponsor" : "Afficher le sponsor"),
         h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; await rafraichir(true); }},"Se déconnecter"))),
-    h("form",{class:"panneau", onsubmit:async e => {
-        e.preventDefault();
-        const bouton = e.target.querySelector("button[type=submit]"); bouton.disabled = true; bouton.textContent = "Envoi…";
-        try {
-          const blob = await compresser(fichier.files[0]);
-          await api.ajouter({ prenom:prenom.value.trim(), classe:classe.value.trim(), titre:titre.value.trim()||null }, blob);
-          toast("Hanoukia ajoutée 🕎"); await rafraichir(true);
-        } catch (err) { console.error(err); toast("Ajout impossible : " + (err.message||"erreur")); bouton.disabled = false; bouton.textContent = "Ajouter"; }
-      }},
-      h("h2",{},"➕ Ajouter une Hanoukia"),
-      h("label",{},"Prénom de l'enfant"), prenom, h("label",{},"Classe"), classe,
-      h("label",{},"Nom de l'œuvre"), titre, h("label",{},"Photo"), fichier, apercu,
-      h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Ajouter"))),
     h("div",{class:"panneau"},
       h("h2",{},"📋 Participants"),
       h("p",{class:"aide"},"Les prénoms et classes ne sont visibles qu'ici : le public ne voit que « Hanoukia n° … »."),
       h("div",{class:"liste"}, etat.candidats.length ? etat.candidats.map(c => h("div",{class:"ligne"},
         h("div",{class:"r"},c.numero), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
-        h("div",{class:"qui"}, h("b",{},c.prenom), h("small",{},c.classe)),
+        h("div",{class:"qui"}, h("b",{},c.prenom), h("small",{},c.classe + (c.titre ? " · "+c.titre : ""))),
+        h("button",{class:"btn sec", "aria-label":"Modifier", onclick:() => modifierFiche(c)},"✏️"),
         h("button",{class:"btn danger", onclick:() => confirm(`Supprimer la Hanoukia de ${c.prenom} ? Les votes qui la citent seront supprimés aussi.`) && action(() => api.supprimer(c), "Supprimée")},"🗑️")))
         : h("p",{class:"aide"},"Aucun participant pour l'instant."))),
     h("div",{class:"panneau"},
       h("h2",{},"🗳️ Liste des votes"),
-      h("p",{class:"aide"},"Prénom, nom, e-mail et classement de chaque votant."),
+      h("p",{class:"aide"}, APPLI ? "Prénom, nom, e-mail et classement de chaque votant. Les exports Excel et PDF se font depuis le site, dans un navigateur." : "Prénom, nom, e-mail et classement de chaque votant."),
       h("div",{class:"rangee"},
-        h("button",{class:"btn", onclick:() => exporterExcel().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📊 Excel"),
-        h("button",{class:"btn", onclick:() => exporterPdf().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📄 PDF"),
+        !APPLI && h("button",{class:"btn", onclick:() => exporterExcel().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📊 Excel"),
+        !APPLI && h("button",{class:"btn", onclick:() => exporterPdf().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📄 PDF"),
         h("button",{class:"btn sec", onclick:() => afficherVotes($("#zoneVotes")).catch(e => { console.error(e); toast("Liste indisponible : "+(e.message||"erreur")); })},"👁️ Voir et gérer")),
       h("div",{id:"zoneVotes", style:"margin-top:12px"})),
     h("div",{class:"panneau"},
