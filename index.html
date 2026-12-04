@@ -214,6 +214,10 @@ function apiSupabase(sb){
         prenom:profil.prenom, nom:profil.nom, email:profil.email.toLowerCase() });
       if (error) throw (error.code === "23505" ? new Error("DEJA_VOTE") : error);
     },
+    async supprimerVote(v){
+      const { error } = await sb.from("votes").delete().eq("voter_id", v.voter_id);
+      if (error) throw error;
+    },
     async listeVotes(){
       const { data, error } = await sb.from("votes").select("*").order("created_at");
       if (error) throw error;
@@ -278,8 +282,9 @@ function apiDemo(){
       });
       return { candidats:[...candidats], ouvert, tour:1, classement, votants:votes.length };
     },
-    async voter(p, profil){ votes.push([...p]); fiches.push({ created_at:new Date().toISOString(), ...profil, premier:p[0], deuxieme:p[1], troisieme:p[2] }); },
+    async voter(p, profil){ votes.push([...p]); fiches.push({ voter_id:uuid(), created_at:new Date().toISOString(), ...profil, premier:p[0], deuxieme:p[1], troisieme:p[2] }); },
     async listeVotes(){ return [...fiches]; },
+    async supprimerVote(v){ const i = fiches.indexOf(v); if (i>=0){ fiches.splice(i,1); votes.splice(votes.findIndex(x => x[0]===v.premier && x[1]===v.deuxieme && x[2]===v.troisieme),1); } },
     async estAdmin(){ return admin; },
     async connexion(){ admin = true; },
     async deconnexion(){ admin = false; },
@@ -438,6 +443,19 @@ async function lignesVotes(){
   return votes.map(v => ({ "Date":new Date(v.created_at).toLocaleString("fr-FR"), "Prénom":v.prenom||"", "Nom":v.nom||"", "E-mail":v.email||"",
     "1re place":nomDe(v.premier), "2e place":nomDe(v.deuxieme), "3e place":nomDe(v.troisieme) }));
 }
+async function afficherVotes(zone){
+  zone.replaceChildren(h("p",{class:"aide"},"Chargement…"));
+  const votes = await api.listeVotes();
+  const num = id => { const c = etat.candidats.find(x => x.id===id); return c ? "n° "+c.numero : "?"; };
+  if (!votes.length) return zone.replaceChildren(h("p",{class:"aide"},"Aucun vote pour l'instant."));
+  zone.replaceChildren(h("div",{class:"liste"}, votes.map(v => h("div",{class:"ligne"},
+    h("div",{class:"qui"}, h("b",{},`${v.prenom||""} ${v.nom||""}`), h("small",{},`${v.email||""} · 🥇 ${num(v.premier)} 🥈 ${num(v.deuxieme)} 🥉 ${num(v.troisieme)}`)),
+    h("button",{class:"btn danger", "aria-label":"Supprimer ce vote", onclick:async () => {
+      if (!confirm(`Supprimer le vote de ${v.prenom||""} ${v.nom||""} (${v.email||""}) ? C'est définitif.`)) return;
+      try { await api.supprimerVote(v); toast("Vote supprimé"); await rafraichir(true); const z = $("#zoneVotes"); if (z) await afficherVotes(z); }
+      catch (e) { console.error(e); toast("Suppression impossible : "+(e.message||"erreur")); }
+    }},"🗑️")))));
+}
 async function exporterExcel(){
   const lignes = await lignesVotes();
   if (!lignes.length) return toast("Aucun vote à exporter.");
@@ -535,7 +553,9 @@ function vueAdmin(){
       h("p",{class:"aide"},"Prénom, nom, e-mail et classement de chaque votant."),
       h("div",{class:"rangee"},
         h("button",{class:"btn", onclick:() => exporterExcel().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📊 Excel"),
-        h("button",{class:"btn", onclick:() => exporterPdf().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📄 PDF"))),
+        h("button",{class:"btn", onclick:() => exporterPdf().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📄 PDF"),
+        h("button",{class:"btn sec", onclick:() => afficherVotes($("#zoneVotes")).catch(e => { console.error(e); toast("Liste indisponible : "+(e.message||"erreur")); })},"👁️ Voir et gérer")),
+      h("div",{id:"zoneVotes", style:"margin-top:12px"})),
     h("div",{class:"panneau"},
       h("h2",{},"⚠️ Zone sensible"),
       h("button",{class:"btn danger", onclick:() => confirm("Effacer TOUS les votes ? C'est définitif.") && action(() => api.remiseAZero(), "Votes remis à zéro")},"Remettre les votes à zéro"))
