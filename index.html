@@ -26,6 +26,14 @@ h1{margin:6px 0 4px;font-size:clamp(1.5rem,6vw,2.4rem);line-height:1.1;color:var
 .bougie:nth-child(2n).on::before{animation-duration:.85s}
 .bougie:nth-child(3n).on::before{animation-duration:1.35s}
 @keyframes flamme{0%{transform:translateX(-50%) scale(1,1) rotate(-3deg)}100%{transform:translateX(-50%) scale(.86,1.14) rotate(4deg)}}
+.rebours{margin-top:14px}
+.rebours[hidden]{display:none}
+.rebours .t{font-size:.85rem;color:var(--or2);font-weight:700;margin-bottom:8px}
+.pieces{display:flex;gap:10px;justify-content:center}
+.piece{width:66px;height:66px;border-radius:50%;display:grid;place-content:center;color:#3a2a05;font-weight:800;line-height:1;
+ background:radial-gradient(circle at 32% 28%,#fff3c4,#f6c453 55%,#c9952b);box-shadow:0 0 0 3px #b9892a,0 0 0 5px #f6c45355,0 8px 16px #0007}
+.piece b{font-size:1.45rem}
+.piece small{font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;margin-top:3px}
 .pastille{display:inline-block;margin-top:14px;padding:5px 12px;border-radius:99px;font-size:.8rem;font-weight:700;background:#39d98a22;color:#7dffbf;border:1px solid #39d98a66}
 .pastille.clos{background:#ff6b6b22;color:#ffb1b1;border-color:#ff6b6b66}
 .demo{margin:10px 16px 0;padding:8px 12px;border-radius:12px;background:#f6c45322;border:1px dashed var(--or);color:var(--or2);font-size:.82rem;text-align:center}
@@ -123,6 +131,7 @@ footer a{color:var(--or2);font-weight:700}
   <h1 id="titre"></h1>
   <p class="sous">Vote pour tes 3 Hanoukiot préférées 🕎</p>
   <span class="pastille" id="pastille">…</span>
+  <div class="rebours" id="rebours" hidden><div class="t">🕯️ Fin des votes dans</div><div class="pieces" id="pieces"></div></div>
 </header>
 <div class="demo" id="demo" hidden>Mode démo : données fictives, rien n'est enregistré.</div>
 <nav>
@@ -214,7 +223,7 @@ function toast(msg){
 
 /* ---------- État ---------- */
 const etat = { onglet:"galerie", candidats:[], classement:[], ouvert:true, votants:0,
-  choix:[], aVote:null, tour:1, sponsor:true, profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
+  choix:[], aVote:null, tour:1, sponsor:true, fin:null, ouvertBrut:true, profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
 let api;
 
 /* ---------- Accès aux données : Supabase ---------- */
@@ -223,11 +232,11 @@ function apiSupabase(sb){
     async charger(){
       const [c,r,k,n] = await Promise.all([
         etat.admin ? sb.from("candidates").select("*").order("numero") : sb.rpc("candidats_publics"),
-        sb.from("reglages").select("votes_ouverts, tour, sponsor_visible").eq("id",1).maybeSingle(),
+        sb.from("reglages").select("votes_ouverts, tour, sponsor_visible, fin_votes").eq("id",1).maybeSingle(),
         sb.rpc("classement"), sb.rpc("nb_votants")
       ]);
       if (c.error) throw c.error;
-      return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, tour:r.data ? r.data.tour : 1, sponsor:r.data ? r.data.sponsor_visible !== false : true, classement:k.data||[], votants:n.data||0 };
+      return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, tour:r.data ? r.data.tour : 1, sponsor:r.data ? r.data.sponsor_visible !== false : true, fin:r.data ? r.data.fin_votes : null, classement:k.data||[], votants:n.data||0 };
     },
     async voter(p, profil){
       const { error } = await sb.from("votes").insert({ voter_id:idVotant(), premier:p[0], deuxieme:p[1], troisieme:p[2],
@@ -276,6 +285,10 @@ function apiSupabase(sb){
       const { error } = await sb.from("reglages").update({ sponsor_visible:b }).eq("id",1);
       if (error) throw error;
     },
+    async fixerFin(iso){
+      const { error } = await sb.from("reglages").update({ fin_votes:iso }).eq("id",1);
+      if (error) throw error;
+    },
     async remiseAZero(){
       const { error } = await sb.from("votes").delete().neq("voter_id","");
       if (error) throw error;
@@ -292,7 +305,7 @@ function apiDemo(){
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'><rect width='300' height='300' fill='hsl(${(i*47)%360} 55% 32%)'/><text x='150' y='195' font-size='140' text-anchor='middle'>🕎</text></svg>`);
   let n = 0;
   const candidats = noms.map(([prenom,classe],i) => ({ id:"d"+i, numero:++n, prenom, classe, titre:null, photo_url:image(i) }));
-  let votes = [], fiches = [], ouvert = true, admin = false, sponsor = true;
+  let votes = [], fiches = [], ouvert = true, admin = false, sponsor = true, fin = new Date(Date.now()+3*864e5+5*36e5).toISOString();
   for (let i=0;i<23;i++){
     const m = candidats.map(c=>c.id).sort(()=>Math.random()-.5);
     votes.push(m.slice(0,3));
@@ -304,7 +317,7 @@ function apiDemo(){
         votes.forEach(v => { const k = v.indexOf(c.id); if (k>=0){ points += POINTS[k]; if (k===0) nb_premier++; } });
         return { candidat_id:c.id, points, nb_premier };
       });
-      return { candidats:[...candidats], ouvert, tour:1, sponsor, classement, votants:votes.length };
+      return { candidats:[...candidats], ouvert, tour:1, sponsor, fin, classement, votants:votes.length };
     },
     async voter(p, profil){ votes.push([...p]); fiches.push({ voter_id:uuid(), created_at:new Date().toISOString(), ...profil, premier:p[0], deuxieme:p[1], troisieme:p[2] }); },
     async listeVotes(){ return [...fiches]; },
@@ -316,6 +329,7 @@ function apiDemo(){
     async supprimer(c){ candidats.splice(candidats.findIndex(x=>x.id===c.id),1); votes = votes.filter(v=>!v.includes(c.id)); },
     async ouvrir(b){ ouvert = b; },
     async montrerSponsor(b){ sponsor = b; },
+    async fixerFin(iso){ fin = iso; },
     async remiseAZero(){ votes = []; }
   };
 }
@@ -327,7 +341,8 @@ async function rafraichir(force){
     const empreinte = JSON.stringify(d);
     if (!force && empreinte === etat.empreinte) return;
     etat.empreinte = empreinte;
-    Object.assign(etat, { candidats:d.candidats, ouvert:d.ouvert, tour:d.tour, sponsor:d.sponsor, classement:d.classement, votants:d.votants });
+    const fini = !!d.fin && Date.now() >= new Date(d.fin).getTime();
+    Object.assign(etat, { candidats:d.candidats, ouvertBrut:d.ouvert, ouvert:d.ouvert && !fini, fin:d.fin, tour:d.tour, sponsor:d.sponsor, classement:d.classement, votants:d.votants });
     if (!DEMO){   // vote mémorisé sur cet appareil, valable pour le tour en cours et des Hanoukiot qui existent encore
       const v = memo.lire("hanouka_vote_t"+etat.tour);
       etat.aVote = (Array.isArray(v) && v.every(id => etat.candidats.some(c => c.id===id))) ? v : null;
@@ -358,7 +373,7 @@ function afficher(){
   else if (etat.onglet==="classement") app.replaceChildren(...vueClassement());
   else if (etat.onglet==="sponsor") app.replaceChildren(...vueSponsor());
   else app.replaceChildren(...vueAdmin());
-  afficherBarre();
+  afficherBarre(); rebours();
 }
 function zoom(c){
   const z = $("#zoom");
@@ -552,13 +567,23 @@ function vueAdmin(){
     const f = fichier.files[0]; apercu.hidden = !f; if (f) apercu.src = URL.createObjectURL(f);
   }});
   const action = async (fn, ok) => { try { await fn(); if (ok) toast(ok); await rafraichir(true); } catch (e) { console.error(e); toast("Action refusée : " + (e.message||"erreur")); } };
+  const pad = n => String(n).padStart(2,"0");
+  const local = iso => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const champFin = h("input",{type:"datetime-local", value:etat.fin ? local(etat.fin) : "", style:"width:100%;padding:12px;border-radius:12px;border:1px solid var(--bord);background:#0b143799;color-scheme:dark"});
   return [
+    h("div",{class:"panneau"},
+      h("h2",{},"⏳ Fin des votes"),
+      h("p",{class:"aide"}, etat.fin ? "Fin programmée le " + new Date(etat.fin).toLocaleString("fr-FR",{dateStyle:"full", timeStyle:"short"}) + ". Les votes se ferment tout seuls à cette heure." : "Aucune date de fin : pas de compte à rebours affiché."),
+      champFin,
+      h("div",{class:"rangee"},
+        h("button",{class:"btn", onclick:() => { if (!champFin.value) return toast("Choisis une date et une heure."); const d = new Date(champFin.value); if (d <= new Date()) return toast("Cette date est déjà passée."); action(() => api.fixerFin(d.toISOString()), "Date de fin enregistrée"); }},"Enregistrer"),
+        etat.fin && h("button",{class:"btn sec", onclick:() => action(() => api.fixerFin(null), "Date de fin retirée")},"Retirer la date"))),
     h("div",{class:"panneau"},
       h("div",{class:"stats"},
         h("div",{class:"stat"},h("b",{},etat.candidats.length),"Hanoukiot"),
         h("div",{class:"stat"},h("b",{},etat.votants),"votes")),
       h("div",{class:"rangee"},
-        h("button",{class:"btn", onclick:() => action(() => api.ouvrir(!etat.ouvert), etat.ouvert ? "Votes fermés" : "Votes ouverts")}, etat.ouvert ? "Fermer les votes" : "Ouvrir les votes"),
+        h("button",{class:"btn", onclick:() => action(() => api.ouvrir(!etat.ouvertBrut), etat.ouvertBrut ? "Votes fermés" : "Votes ouverts")}, etat.ouvertBrut ? "Fermer les votes" : "Ouvrir les votes"),
         h("button",{class:"btn sec", onclick:() => action(() => api.montrerSponsor(!etat.sponsor), etat.sponsor ? "Rubrique sponsor masquée" : "Rubrique sponsor visible")}, etat.sponsor ? "Masquer le sponsor" : "Afficher le sponsor"),
         h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; await rafraichir(true); }},"Se déconnecter"))),
     h("form",{class:"panneau", onsubmit:async e => {
@@ -607,6 +632,23 @@ async function compresser(fichier){
   cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
   return new Promise((ok,ko) => cv.toBlob(b => b ? ok(b) : ko(new Error("image illisible")), "image/jpeg", .82));
 }
+
+/* ---------- Compte à rebours ---------- */
+function rebours(){
+  const zone = $("#rebours");
+  const reste = etat.fin ? new Date(etat.fin).getTime() - Date.now() : 0;
+  if (!etat.fin || !etat.ouvertBrut || reste <= 0){
+    zone.hidden = true;
+    if (etat.fin && etat.ouvert && reste <= 0) rafraichir(true);   // l'heure de fin vient de sonner
+    return;
+  }
+  zone.hidden = false;
+  const s = Math.floor(reste/1000), v = [[Math.floor(s/86400),"jours"],[Math.floor(s%86400/3600),"heures"],[Math.floor(s%3600/60),"min"],[s%60,"sec"]];
+  const pieces = $("#pieces");
+  if (pieces.children.length !== 4) pieces.replaceChildren(...v.map(([n,l]) => h("div",{class:"piece"}, h("b",{}), h("small",{},l))));
+  v.forEach(([n],i) => { pieces.children[i].firstChild.textContent = String(n).padStart(2,"0"); });
+}
+setInterval(rebours, 1000);
 
 /* ---------- Décor ---------- */
 function hanoukia(){
