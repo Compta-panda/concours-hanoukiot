@@ -31,6 +31,12 @@ h1{margin:6px 0 4px;font-size:clamp(1.5rem,6vw,2.4rem);line-height:1.1;color:var
 .demo{margin:10px 16px 0;padding:8px 12px;border-radius:12px;background:#f6c45322;border:1px dashed var(--or);color:var(--or2);font-size:.82rem;text-align:center}
 nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;justify-content:center;padding:10px 12px;background:#0b1437cc;backdrop-filter:blur(10px)}
 nav button{border:1px solid var(--bord);background:var(--carte);padding:8px 11px;font-size:.9rem;white-space:nowrap;border-radius:99px;font-weight:700;cursor:pointer}
+nav button[hidden],footer[hidden]{display:none}
+.activites{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;text-align:left;margin-top:8px}
+.activite{background:#0b143799;border-radius:12px;padding:10px 12px}
+.activite b{display:block;color:var(--or2)}
+.activite small{color:var(--doux)}
+.sponsor ul{text-align:left;color:var(--doux);padding-left:20px;line-height:1.5;margin:8px 0 0}
 nav button.actif{background:var(--or);color:#1a1440;border-color:var(--or)}
 main{max-width:980px;margin:0 auto;padding:12px}
 .aide{text-align:center;color:var(--doux);margin:4px 0 14px;font-size:.92rem}
@@ -148,8 +154,22 @@ const CONFIG = {
     NOM: "Compta Panda Expertise",
     SITE: "https://compta-panda.com/",
     LOGO: "https://compta-panda.com/assets/img/logo/compta-panda-expertise.webp",
-    TEXTE: "Ce site a été créé et offert à l'école par le cabinet d'expertise comptable Compta Panda Expertise, fier sponsor du concours de Hanoukiot."
-  }
+    TEXTE: "Ce site a été créé et offert à l'école par le cabinet d'expertise comptable Compta Panda Expertise, fier sponsor du concours de Hanoukiot.",
+    ACTIVITES: [
+      ["📒","Comptabilité","Tenue et suivi de vos comptes, bilan, déclarations."],
+      ["👥","Social et paie","Bulletins de salaire et obligations sociales."],
+      ["⚖️","Juridique","Création de société, formalités et actes."],
+      ["🔎","Audit et conseil","Commissariat aux comptes et conseil aux dirigeants."],
+      ["🚀","Création et développement","Prévisionnel et accompagnement des entrepreneurs."],
+      ["💻","Expert-comptable en ligne","Un suivi à distance partout en France, avec deux cabinets : Rosny-sous-Bois et Cannes."]
+    ],
+    ALLIANCE_PRO: {
+      TITRE: "🤝 Alliance Pro, le réseau professionnel de l'école",
+      TEXTE: "Alliance Pro réunit les professionnels de la communauté de l'École Alliance des Pavillons-sous-Bois, avec une double mission : créer des opportunités pour ses membres et soutenir durablement les projets de l'école.",
+      POINTS: ["Échanges d'affaires et recommandations entre membres", "CVthèque, offres d'emploi, mentorat et stages pour les jeunes", "Un soutien financier pour les projets pédagogiques, le matériel et les sorties des élèves"]
+    }
+  },
+  CODE_RAZ: "613"
 };
 /* ============================================================= */
 
@@ -194,7 +214,7 @@ function toast(msg){
 
 /* ---------- État ---------- */
 const etat = { onglet:"galerie", candidats:[], classement:[], ouvert:true, votants:0,
-  choix:[], aVote:null, tour:1, profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
+  choix:[], aVote:null, tour:1, sponsor:true, profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
 let api;
 
 /* ---------- Accès aux données : Supabase ---------- */
@@ -203,11 +223,11 @@ function apiSupabase(sb){
     async charger(){
       const [c,r,k,n] = await Promise.all([
         etat.admin ? sb.from("candidates").select("*").order("numero") : sb.rpc("candidats_publics"),
-        sb.from("reglages").select("votes_ouverts, tour").eq("id",1).maybeSingle(),
+        sb.from("reglages").select("votes_ouverts, tour, sponsor_visible").eq("id",1).maybeSingle(),
         sb.rpc("classement"), sb.rpc("nb_votants")
       ]);
       if (c.error) throw c.error;
-      return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, tour:r.data ? r.data.tour : 1, classement:k.data||[], votants:n.data||0 };
+      return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, tour:r.data ? r.data.tour : 1, sponsor:r.data ? r.data.sponsor_visible !== false : true, classement:k.data||[], votants:n.data||0 };
     },
     async voter(p, profil){
       const { error } = await sb.from("votes").insert({ voter_id:idVotant(), premier:p[0], deuxieme:p[1], troisieme:p[2],
@@ -252,6 +272,10 @@ function apiSupabase(sb){
       const { error } = await sb.from("reglages").update({ votes_ouverts:b }).eq("id",1);
       if (error) throw error;
     },
+    async montrerSponsor(b){
+      const { error } = await sb.from("reglages").update({ sponsor_visible:b }).eq("id",1);
+      if (error) throw error;
+    },
     async remiseAZero(){
       const { error } = await sb.from("votes").delete().neq("voter_id","");
       if (error) throw error;
@@ -268,7 +292,7 @@ function apiDemo(){
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'><rect width='300' height='300' fill='hsl(${(i*47)%360} 55% 32%)'/><text x='150' y='195' font-size='140' text-anchor='middle'>🕎</text></svg>`);
   let n = 0;
   const candidats = noms.map(([prenom,classe],i) => ({ id:"d"+i, numero:++n, prenom, classe, titre:null, photo_url:image(i) }));
-  let votes = [], fiches = [], ouvert = true, admin = false;
+  let votes = [], fiches = [], ouvert = true, admin = false, sponsor = true;
   for (let i=0;i<23;i++){
     const m = candidats.map(c=>c.id).sort(()=>Math.random()-.5);
     votes.push(m.slice(0,3));
@@ -280,7 +304,7 @@ function apiDemo(){
         votes.forEach(v => { const k = v.indexOf(c.id); if (k>=0){ points += POINTS[k]; if (k===0) nb_premier++; } });
         return { candidat_id:c.id, points, nb_premier };
       });
-      return { candidats:[...candidats], ouvert, tour:1, classement, votants:votes.length };
+      return { candidats:[...candidats], ouvert, tour:1, sponsor, classement, votants:votes.length };
     },
     async voter(p, profil){ votes.push([...p]); fiches.push({ voter_id:uuid(), created_at:new Date().toISOString(), ...profil, premier:p[0], deuxieme:p[1], troisieme:p[2] }); },
     async listeVotes(){ return [...fiches]; },
@@ -291,6 +315,7 @@ function apiDemo(){
     async ajouter(fiche, blob){ candidats.push({ id:uuid(), numero:++n, ...fiche, photo_url:URL.createObjectURL(blob) }); },
     async supprimer(c){ candidats.splice(candidats.findIndex(x=>x.id===c.id),1); votes = votes.filter(v=>!v.includes(c.id)); },
     async ouvrir(b){ ouvert = b; },
+    async montrerSponsor(b){ sponsor = b; },
     async remiseAZero(){ votes = []; }
   };
 }
@@ -302,7 +327,7 @@ async function rafraichir(force){
     const empreinte = JSON.stringify(d);
     if (!force && empreinte === etat.empreinte) return;
     etat.empreinte = empreinte;
-    Object.assign(etat, { candidats:d.candidats, ouvert:d.ouvert, tour:d.tour, classement:d.classement, votants:d.votants });
+    Object.assign(etat, { candidats:d.candidats, ouvert:d.ouvert, tour:d.tour, sponsor:d.sponsor, classement:d.classement, votants:d.votants });
     if (!DEMO){   // vote mémorisé sur cet appareil, valable pour le tour en cours et des Hanoukiot qui existent encore
       const v = memo.lire("hanouka_vote_t"+etat.tour);
       etat.aVote = (Array.isArray(v) && v.every(id => etat.candidats.some(c => c.id===id))) ? v : null;
@@ -325,6 +350,8 @@ function afficher(){
   const p = $("#pastille");
   p.textContent = etat.ouvert ? "Votes ouverts" : "Votes clos";
   p.classList.toggle("clos", !etat.ouvert);
+  if (etat.onglet==="sponsor" && !etat.sponsor) etat.onglet = "galerie";
+  $("nav [data-onglet=sponsor]").hidden = !etat.sponsor; $("footer").hidden = !etat.sponsor;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("actif", b.dataset.onglet===etat.onglet));
   const app = $("#app");
   if (etat.onglet==="galerie") app.replaceChildren(...vueGalerie());
@@ -430,7 +457,13 @@ function vueSponsor(){
   return [h("div",{class:"panneau sponsor"},
     h("h2",{},"🤝 Notre sponsor"),
     logo, h("div",{class:"marque"},S.NOM), h("p",{},S.TEXTE),
-    h("a",{class:"btn", href:S.SITE, target:"_blank", rel:"noopener"},"Découvrir "+S.NOM+" →"))];
+    h("a",{class:"btn", href:S.SITE, target:"_blank", rel:"noopener"},"Découvrir "+S.NOM+" →")),
+    h("div",{class:"panneau sponsor"},
+      h("h2",{},"💼 Nos activités"),
+      h("div",{class:"activites"}, S.ACTIVITES.map(([e,t,d]) => h("div",{class:"activite"}, h("b",{},e+" "+t), h("small",{},d))))),
+    h("div",{class:"panneau sponsor"},
+      h("h2",{},S.ALLIANCE_PRO.TITRE), h("p",{},S.ALLIANCE_PRO.TEXTE),
+      h("ul",{}, S.ALLIANCE_PRO.POINTS.map(x => h("li",{},x))))];
 }
 
 /* ---------- Exports de la liste des votes (admin) ---------- */
@@ -526,6 +559,7 @@ function vueAdmin(){
         h("div",{class:"stat"},h("b",{},etat.votants),"votes")),
       h("div",{class:"rangee"},
         h("button",{class:"btn", onclick:() => action(() => api.ouvrir(!etat.ouvert), etat.ouvert ? "Votes fermés" : "Votes ouverts")}, etat.ouvert ? "Fermer les votes" : "Ouvrir les votes"),
+        h("button",{class:"btn sec", onclick:() => action(() => api.montrerSponsor(!etat.sponsor), etat.sponsor ? "Rubrique sponsor masquée" : "Rubrique sponsor visible")}, etat.sponsor ? "Masquer le sponsor" : "Afficher le sponsor"),
         h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; await rafraichir(true); }},"Se déconnecter"))),
     h("form",{class:"panneau", onsubmit:async e => {
         e.preventDefault();
@@ -558,7 +592,12 @@ function vueAdmin(){
       h("div",{id:"zoneVotes", style:"margin-top:12px"})),
     h("div",{class:"panneau"},
       h("h2",{},"⚠️ Zone sensible"),
-      h("button",{class:"btn danger", onclick:() => confirm("Effacer TOUS les votes ? C'est définitif.") && action(() => api.remiseAZero(), "Votes remis à zéro")},"Remettre les votes à zéro"))
+      h("button",{class:"btn danger", onclick:() => {
+        const code = prompt("Code de remise à zéro :");
+        if (code === null) return;
+        if (code.trim() !== CONFIG.CODE_RAZ) return toast("Code incorrect.");
+        if (confirm("Effacer TOUS les votes ? C'est définitif.")) action(() => api.remiseAZero(), "Votes remis à zéro");
+      }},"Remettre les votes à zéro"))
   ];
 }
 async function compresser(fichier){
