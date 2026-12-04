@@ -1,0 +1,37 @@
+name: Appli Android
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Assembler le projet
+        run: |
+          mkdir -p app/src/main/java/com/comptapanda/hanoukiot app/src/main/res/xml app/src/main/res/drawable
+          cp android/settings.gradle android/build.gradle android/gradle.properties app/
+          cp android/AndroidManifest.xml app/src/main/
+          cp android/MainActivity.java app/src/main/java/com/comptapanda/hanoukiot/
+          cp android/paths.xml app/src/main/res/xml/
+          cp android/ic_launcher.xml app/src/main/res/drawable/
+      - name: Construire l'APK
+        run: cd app && gradle assembleDebug --no-daemon
+      - name: Publier l'APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk hanoukiot.apk
+          gh release delete appli --yes --cleanup-tag || true
+          sleep 3
+          gh release create appli hanoukiot.apk --title "Appli Android Hanoukiot" --notes "Appli d'ajout rapide des Hanoukiot pour la direction."
