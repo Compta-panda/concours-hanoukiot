@@ -194,7 +194,7 @@ function toast(msg){
 
 /* ---------- État ---------- */
 const etat = { onglet:"galerie", candidats:[], classement:[], ouvert:true, votants:0,
-  choix:[], aVote: memo.lire("hanouka_vote"), profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
+  choix:[], aVote:null, tour:1, profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
 let api;
 
 /* ---------- Accès aux données : Supabase ---------- */
@@ -203,11 +203,11 @@ function apiSupabase(sb){
     async charger(){
       const [c,r,k,n] = await Promise.all([
         etat.admin ? sb.from("candidates").select("*").order("numero") : sb.rpc("candidats_publics"),
-        sb.from("reglages").select("votes_ouverts").eq("id",1).maybeSingle(),
+        sb.from("reglages").select("votes_ouverts, tour").eq("id",1).maybeSingle(),
         sb.rpc("classement"), sb.rpc("nb_votants")
       ]);
       if (c.error) throw c.error;
-      return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, classement:k.data||[], votants:n.data||0 };
+      return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, tour:r.data ? r.data.tour : 1, classement:k.data||[], votants:n.data||0 };
     },
     async voter(p, profil){
       const { error } = await sb.from("votes").insert({ voter_id:idVotant(), premier:p[0], deuxieme:p[1], troisieme:p[2],
@@ -251,6 +251,8 @@ function apiSupabase(sb){
     async remiseAZero(){
       const { error } = await sb.from("votes").delete().neq("voter_id","");
       if (error) throw error;
+      const r = await sb.from("reglages").update({ tour:etat.tour+1 }).eq("id",1);   // libère les appareils qui avaient déjà voté
+      if (r.error) throw r.error;
     }
   };
 }
@@ -274,7 +276,7 @@ function apiDemo(){
         votes.forEach(v => { const k = v.indexOf(c.id); if (k>=0){ points += POINTS[k]; if (k===0) nb_premier++; } });
         return { candidat_id:c.id, points, nb_premier };
       });
-      return { candidats:[...candidats], ouvert, classement, votants:votes.length };
+      return { candidats:[...candidats], ouvert, tour:1, classement, votants:votes.length };
     },
     async voter(p, profil){ votes.push([...p]); fiches.push({ created_at:new Date().toISOString(), ...profil, premier:p[0], deuxieme:p[1], troisieme:p[2] }); },
     async listeVotes(){ return [...fiches]; },
@@ -295,7 +297,11 @@ async function rafraichir(force){
     const empreinte = JSON.stringify(d);
     if (!force && empreinte === etat.empreinte) return;
     etat.empreinte = empreinte;
-    Object.assign(etat, { candidats:d.candidats, ouvert:d.ouvert, classement:d.classement, votants:d.votants });
+    Object.assign(etat, { candidats:d.candidats, ouvert:d.ouvert, tour:d.tour, classement:d.classement, votants:d.votants });
+    if (!DEMO){   // vote mémorisé sur cet appareil, valable pour le tour en cours et des Hanoukiot qui existent encore
+      const v = memo.lire("hanouka_vote_t"+etat.tour);
+      etat.aVote = (Array.isArray(v) && v.every(id => etat.candidats.some(c => c.id===id))) ? v : null;
+    }
     etat.choix = etat.choix.filter(id => etat.candidats.some(c => c.id===id));
     afficher();
   } catch (e) {
@@ -401,7 +407,8 @@ function ouvrirProfil(){
 async function envoyerVote(){
   try {
     await api.voter(etat.choix, etat.profil);
-    etat.aVote = [...etat.choix]; memo.ecrire("hanouka_vote", etat.aVote);
+    etat.aVote = [...etat.choix]; if (!DEMO) memo.ecrire("hanouka_vote_t"+etat.tour, etat.aVote);
+    etat.choix = [];
     confettis(); toast("Merci " + etat.profil.prenom + " ! Ton vote compte 🎉");
     await rafraichir(true);
   } catch (err) {
