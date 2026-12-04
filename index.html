@@ -157,6 +157,8 @@ const CONFIG = {
   ANNONCE: {
     TITRE: "🎉 Le concours est ouvert !",
     TEXTE: "Nos enfants ont mis tout leur cœur dans leurs Hanoukiot : venez les admirer et votez pour vos 3 préférées.",
+    TITRE_CLOS: "🏆 Les votes sont clos !",
+    TEXTE_CLOS: "Merci à tous les enfants pour leurs magnifiques Hanoukiot et à tous les parents pour leurs votes. Rendez-vous dans le classement !",
     REGLES: ["Les Hanoukiot sont présentées de façon anonyme : on juge l'œuvre, pas l'artiste.", "Chaque création mérite un bravo : on vote avec le cœur, jamais contre quelqu'un.", "Un seul vote par personne, pour que chaque enfant ait sa chance.", "On encourage tous les participants, petits et grands. Hanouka Sameah !"]
   },
   SPONSOR: {
@@ -174,6 +176,7 @@ const CONFIG = {
     ],
     ALLIANCE_PRO: {
       TITRE: "🤝 Alliance Pro, le réseau professionnel de l'école",
+      SITE: "https://alliancepro.lovable.app/",
       TEXTE: "Alliance Pro réunit les professionnels de la communauté de l'École Alliance des Pavillons-sous-Bois, avec une double mission : créer des opportunités pour ses membres et soutenir durablement les projets de l'école.",
       POINTS: ["Échanges d'affaires et recommandations entre membres", "CVthèque, offres d'emploi, mentorat et stages pour les jeunes", "Un soutien financier pour les projets pédagogiques, le matériel et les sorties des élèves"]
     }
@@ -383,10 +386,15 @@ function zoom(c){
 }
 $("#zoom").addEventListener("click", () => $("#zoom").hidden = true);
 
+function annonce(){
+  const A = CONFIG.ANNONCE;
+  return etat.ouvert
+    ? h("div",{class:"panneau annonce"}, h("h2",{},A.TITRE), h("p",{},A.TEXTE), h("ul",{}, A.REGLES.map(r => h("li",{},r))))
+    : h("div",{class:"panneau annonce"}, h("h2",{},A.TITRE_CLOS), h("p",{},A.TEXTE_CLOS));
+}
 function vueGalerie(){
   if (!etat.candidats.length) return [
-    h("div",{class:"panneau annonce"}, h("h2",{},CONFIG.ANNONCE.TITRE), h("p",{},CONFIG.ANNONCE.TEXTE),
-      h("ul",{}, CONFIG.ANNONCE.REGLES.map(r => h("li",{},r)))),
+    annonce(),
     h("p",{class:"vide"},h("span",{class:"gros"},"🕯️"),"Les Hanoukiot arrivent bientôt…")];
   const verrou = !!etat.aVote || !etat.ouvert;
   const choix = etat.aVote || etat.choix;
@@ -395,8 +403,7 @@ function vueGalerie(){
     : "Touche une Hanoukia pour la placer 1re, 2e puis 3e.";
   const A = CONFIG.ANNONCE;
   return [
-    h("div",{class:"panneau annonce"}, h("h2",{},A.TITRE), h("p",{},A.TEXTE),
-      h("ul",{}, A.REGLES.map(r => h("li",{},r)))),
+    annonce(),
     h("p",{class:"aide"},aide),
     h("div",{class:"grille"}, etat.candidats.map(c => {
       const rang = choix.indexOf(c.id);
@@ -478,7 +485,8 @@ function vueSponsor(){
       h("div",{class:"activites"}, S.ACTIVITES.map(([e,t,d]) => h("div",{class:"activite"}, h("b",{},e+" "+t), h("small",{},d))))),
     h("div",{class:"panneau sponsor"},
       h("h2",{},S.ALLIANCE_PRO.TITRE), h("p",{},S.ALLIANCE_PRO.TEXTE),
-      h("ul",{}, S.ALLIANCE_PRO.POINTS.map(x => h("li",{},x))))];
+      h("ul",{}, S.ALLIANCE_PRO.POINTS.map(x => h("li",{},x))),
+      h("a",{class:"btn", href:S.ALLIANCE_PRO.SITE, target:"_blank", rel:"noopener"},"Rejoindre Alliance Pro →"))];
 }
 
 /* ---------- Exports de la liste des votes (admin) ---------- */
