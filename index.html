@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1437">
+<title>Concours de Hanoukiot</title>
+<style>
+:root{--nuit:#0b1437;--bleu:#1b2a6b;--or:#f6c453;--or2:#ffdf8a;--carte:#ffffff14;--bord:#ffffff2e;--txt:#f4f6ff;--doux:#b9c2ea;--rouge:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif;color:var(--txt);min-height:100vh;
+ background:radial-gradient(2px 2px at 12% 8%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 78% 14%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 40% 22%,#ffe9a8 50%,transparent 51%),radial-gradient(1.5px 1.5px at 90% 34%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 25% 40%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 62% 6%,#fff 50%,transparent 51%),linear-gradient(180deg,var(--nuit),var(--bleu) 70%,#2a3c8f);
+ background-attachment:fixed;padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+header{text-align:center;padding:22px 16px 8px}
+.ecole{font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--doux)}
+h1{margin:6px 0 4px;font-size:clamp(1.5rem,6vw,2.4rem);line-height:1.1;color:var(--or);text-shadow:0 0 24px #f6c45366}
+.sous{margin:0;color:var(--doux);font-size:.95rem}
+/* Hanoukia */
+.hanoukia{display:flex;justify-content:center;align-items:flex-end;gap:9px;height:74px;margin:0 auto 4px;position:relative;width:max-content;padding:0 10px}
+.hanoukia::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px;border-radius:6px;background:linear-gradient(90deg,#c9952b,var(--or2),#c9952b)}
+.bougie{width:9px;height:34px;border-radius:3px 3px 0 0;background:linear-gradient(180deg,#fff,#cfe0ff);position:relative}
+.bougie.chamach{height:50px;background:linear-gradient(180deg,var(--or2),var(--or))}
+.bougie.on::before{content:"";position:absolute;left:50%;top:-17px;width:11px;height:16px;transform:translateX(-50%);border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:radial-gradient(circle at 50% 70%,#fff 0 18%,#ffd84d 40%,#ff8a1f 85%);box-shadow:0 0 14px 4px #ffb84d88;animation:flamme 1.1s ease-in-out infinite alternate;transform-origin:50% 100%}
+.bougie:nth-child(2n).on::before{animation-duration:.85s}
+.bougie:nth-child(3n).on::before{animation-duration:1.35s}
+@keyframes flamme{0%{transform:translateX(-50%) scale(1,1) rotate(-3deg)}100%{transform:translateX(-50%) scale(.86,1.14) rotate(4deg)}}
+.pastille{display:inline-block;margin-top:14px;padding:5px 12px;border-radius:99px;font-size:.8rem;font-weight:700;background:#39d98a22;color:#7dffbf;border:1px solid #39d98a66}
+.pastille.clos{background:#ff6b6b22;color:#ffb1b1;border-color:#ff6b6b66}
+.demo{margin:10px 16px 0;padding:8px 12px;border-radius:12px;background:#f6c45322;border:1px dashed var(--or);color:var(--or2);font-size:.82rem;text-align:center}
+nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;justify-content:center;padding:10px 12px;background:#0b1437cc;backdrop-filter:blur(10px)}
+nav button{border:1px solid var(--bord);background:var(--carte);padding:9px 14px;border-radius:99px;font-weight:700;cursor:pointer}
+nav button.actif{background:var(--or);color:#1a1440;border-color:var(--or)}
+main{max-width:980px;margin:0 auto;padding:12px}
+.aide{text-align:center;color:var(--doux);margin:4px 0 14px;font-size:.92rem}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.carte{position:relative;background:var(--carte);border:2px solid var(--bord);border-radius:18px;overflow:hidden;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+.carte:active{transform:scale(.97)}
+.carte.choisie{border-color:var(--or);box-shadow:0 0 0 3px #f6c45355,0 8px 24px #0006}
+.carte img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#0006}
+.carte .info{padding:8px 10px 10px}
+.carte .nom{font-weight:800;font-size:1rem}
+.carte .classe{color:var(--doux);font-size:.82rem}
+.num{position:absolute;top:8px;left:8px;background:#0b1437cc;border-radius:99px;padding:2px 9px;font-size:.78rem;font-weight:800}
+.loupe{position:absolute;top:6px;right:6px;width:34px;height:34px;border-radius:50%;border:0;background:#0b1437cc;cursor:pointer;font-size:1rem}
+.medaille{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:3.6rem;filter:drop-shadow(0 4px 10px #000a);animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(0) rotate(-40deg)}}
+/* barre de vote */
+#barre{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#0b1437f2;border-top:1px solid var(--bord);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;justify-content:center}
+#barre[hidden]{display:none}
+.cases{display:flex;gap:8px}
+.case{width:54px;height:54px;border-radius:14px;border:2px dashed var(--bord);display:grid;place-items:center;font-size:1.5rem;position:relative;overflow:hidden;background:var(--carte)}
+.case img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.case span{position:relative;text-shadow:0 2px 6px #000}
+.case.pleine{border-style:solid;border-color:var(--or)}
+.btn{border:0;border-radius:14px;padding:13px 18px;font-weight:800;background:linear-gradient(180deg,var(--or2),var(--or));color:#1a1440;cursor:pointer;box-shadow:0 4px 0 #b9892a}
+.btn:disabled{opacity:.4;box-shadow:none;cursor:not-allowed}
+.btn.sec{background:var(--carte);color:var(--txt);border:1px solid var(--bord);box-shadow:none}
+.btn.danger{background:#ff6b6b22;color:#ffb1b1;border:1px solid #ff6b6b66;box-shadow:none}
+.merci{font-weight:800;color:var(--or2);text-align:center}
+/* classement */
+.podium{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:8px;align-items:end;max-width:560px;margin:8px auto 22px}
+.marche{text-align:center}
+.marche img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;border:3px solid var(--or);cursor:pointer}
+.marche .socle{margin-top:6px;border-radius:12px 12px 0 0;background:linear-gradient(180deg,#f6c45355,#f6c45311);border:1px solid #f6c45366;border-bottom:0;padding:8px 4px}
+.marche.p1 .socle{min-height:96px}.marche.p2 .socle{min-height:70px}.marche.p3 .socle{min-height:52px}
+.marche .rang{font-size:1.9rem}
+.marche .nom{font-weight:800;font-size:.95rem}
+.pts{color:var(--or2);font-weight:800;font-size:.9rem}
+h2{font-size:1.1rem;color:var(--or);margin:18px 4px 8px}
+.liste{display:flex;flex-direction:column;gap:8px;max-width:640px;margin:0 auto}
+.ligne{display:flex;align-items:center;gap:10px;background:var(--carte);border:1px solid var(--bord);border-radius:14px;padding:8px 10px}
+.ligne .r{width:30px;text-align:center;font-weight:800;color:var(--or2)}
+.ligne img{width:48px;height:48px;border-radius:10px;object-fit:cover;cursor:pointer}
+.ligne .qui{flex:1;min-width:0}
+.ligne .qui b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ligne small{color:var(--doux)}
+.vide{text-align:center;color:var(--doux);padding:40px 10px;font-size:1.05rem}
+.vide .gros{font-size:3rem;display:block;margin-bottom:8px}
+/* admin */
+.panneau{max-width:560px;margin:0 auto;background:var(--carte);border:1px solid var(--bord);border-radius:18px;padding:16px;margin-bottom:14px}
+.panneau h2{margin-top:0}
+label{display:block;font-size:.85rem;color:var(--doux);margin:10px 0 4px}
+input[type=text],input[type=email],input[type=password]{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bord);background:#0b143799}
+input[type=file]{width:100%}
+.rangee{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.apercu{width:120px;height:120px;object-fit:cover;border-radius:12px;margin-top:8px;display:block}
+.stats{display:flex;gap:10px}
+.stat{flex:1;text-align:center;background:#0b143799;border-radius:12px;padding:10px}
+.stat b{display:block;font-size:1.6rem;color:var(--or)}
+/* divers */
+#toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#fff;color:#1a1440;padding:10px 16px;border-radius:99px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;z-index:20;max-width:90vw;text-align:center}
+#toast.vu{opacity:1;transform:translateX(-50%)}
+#zoom{position:fixed;inset:0;background:#000d;z-index:30;display:grid;place-items:center;padding:14px}
+#zoom[hidden]{display:none}
+#zoom img{max-width:100%;max-height:82vh;border-radius:14px}
+#zoom p{text-align:center;font-weight:800;margin:10px 0 0}
+#confettis{position:fixed;inset:0;pointer-events:none;z-index:25}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hanoukia" id="hanoukia" aria-hidden="true"></div>
+  <div class="ecole" id="ecole"></div>
+  <h1 id="titre"></h1>
+  <p class="sous">Vote pour tes 3 Hanoukiot préférées 🕎</p>
+  <span class="pastille" id="pastille">…</span>
+</header>
+<div class="demo" id="demo" hidden>Mode démo : données fictives, rien n'est enregistré.</div>
+<nav>
+  <button data-onglet="galerie" class="actif">🕎 Galerie</button>
+  <button data-onglet="classement">🏆 Classement</button>
+  <button data-onglet="admin" aria-label="Administration">🔐</button>
+</nav>
+<main id="app"><p class="vide"><span class="gros">🕯️</span>Chargement…</p></main>
+<div id="barre" hidden></div>
+<div id="toast" role="status"></div>
+<div id="zoom" hidden><div><img alt=""><p></p></div></div>
+<canvas id="confettis"></canvas>
+
+<script>
+/* ============ RÉGLAGES — à remplir une seule fois ============ */
+const CONFIG = {
+  SUPABASE_URL: "",   // ex. "https://abcdefgh.supabase.co"
+  SUPABASE_KEY: "",   // clé publique « anon » / « publishable »
+  ECOLE: "École Alliance · Les Pavillons-sous-Bois",
+  TITRE: "Le Grand Concours de Hanoukiot"
+};
+/* ============================================================= */
+
+const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY;
+const MEDAILLES = ["🥇","🥈","🥉"];
+const POINTS = [3,2,1];
+const $ = s => document.querySelector(s);
+
+function h(tag, attrs, ...enfants){
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs||{})){
+    if (v==null || v===false) continue;
+    if (k==="class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v===true ? "" : v);
+  }
+  for (const c of enfants.flat()){
+    if (c==null || c===false) continue;
+    e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+const memo = {
+  lire(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  ecrire(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+function uuid(){
+  return (crypto.randomUUID ? crypto.randomUUID() :
+    "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c==="x"?r:(r&3|8)).toString(16); }));
+}
+function idVotant(){
+  let v = memo.lire("hanouka_votant");
+  if (!v){ v = uuid(); memo.ecrire("hanouka_votant", v); }
+  return v;
+}
+let minuteurToast;
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("vu");
+  clearTimeout(minuteurToast); minuteurToast = setTimeout(() => t.classList.remove("vu"), 2600);
+}
+
+/* ---------- État ---------- */
+const etat = { onglet:"galerie", candidats:[], classement:[], ouvert:true, votants:0,
+  choix:[], aVote: memo.lire("hanouka_vote"), admin:false, empreinte:"" };
+let api;
+
+/* ---------- Accès aux données : Supabase ---------- */
+function apiSupabase(sb){
+  return {
+    async charger(){
+      const [c,r,k,n] = await Promise.all([
+        sb.from("candidates").select("*").order("numero"),
+        sb.from("reglages").select("votes_ouverts").eq("id",1).maybeSingle(),
+        sb.rpc("classement"), sb.rpc("nb_votants")
+      ]);
+      if (c.error) throw c.error;
+      return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, classement:k.data||[], votants:n.data||0 };
+    },
+    async voter(p){
+      const { error } = await sb.from("votes").insert({ voter_id:idVotant(), premier:p[0], deuxieme:p[1], troisieme:p[2] });
+      if (error && error.code !== "23505") throw error;
+    },
+    async estAdmin(){
+      const { data } = await sb.auth.getSession();
+      if (!data.session) return false;
+      const r = await sb.rpc("est_admin");
+      return r.data === true;
+    },
+    async connexion(email, mdp){
+      const { error } = await sb.auth.signInWithPassword({ email, password:mdp });
+      if (error) throw new Error("E-mail ou mot de passe incorrect.");
+      if (!(await this.estAdmin())){ await sb.auth.signOut(); throw new Error("Ce compte n'est pas administrateur."); }
+    },
+    async deconnexion(){ await sb.auth.signOut(); },
+    async ajouter(fiche, blob){
+      const chemin = uuid() + ".jpg";
+      const up = await sb.storage.from("photos").upload(chemin, blob, { contentType:"image/jpeg" });
+      if (up.error) throw up.error;
+      const url = sb.storage.from("photos").getPublicUrl(chemin).data.publicUrl;
+      const { error } = await sb.from("candidates").insert({ ...fiche, photo_url:url });
+      if (error) throw error;
+    },
+    async supprimer(c){
+      const { error } = await sb.from("candidates").delete().eq("id", c.id);
+      if (error) throw error;
+      await sb.storage.from("photos").remove([c.photo_url.split("/").pop()]);
+    },
+    async ouvrir(b){
+      const { error } = await sb.from("reglages").update({ votes_ouverts:b }).eq("id",1);
+      if (error) throw error;
+    },
+    async remiseAZero(){
+      const { error } = await sb.from("votes").delete().neq("voter_id","");
+      if (error) throw error;
+    }
+  };
+}
+
+/* ---------- Accès aux données : démo ---------- */
+function apiDemo(){
+  const noms = [["Noa","CE1"],["Eden","CP"],["Liam","CE2"],["Yaël","CM1"],["Adam","CM2"],["Lina","CP"],["Nathan","CE1"],["Sarah","CE2"],["Ilan","CM1"],["Maya","CM2"],["Ruben","CP"],["Tali","CE2"]];
+  const image = i => "data:image/svg+xml," + encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'><rect width='300' height='300' fill='hsl(${(i*47)%360} 55% 32%)'/><text x='150' y='195' font-size='140' text-anchor='middle'>🕎</text></svg>`);
+  let n = 0;
+  const candidats = noms.map(([prenom,classe],i) => ({ id:"d"+i, numero:++n, prenom, classe, titre:null, photo_url:image(i) }));
+  let votes = [], ouvert = true, admin = false;
+  for (let i=0;i<23;i++){
+    const m = candidats.map(c=>c.id).sort(()=>Math.random()-.5);
+    votes.push(m.slice(0,3));
+  }
+  return {
+    async charger(){
+      const classement = candidats.map(c => {
+        let points = 0, nb_premier = 0;
+        votes.forEach(v => { const k = v.indexOf(c.id); if (k>=0){ points += POINTS[k]; if (k===0) nb_premier++; } });
+        return { candidat_id:c.id, points, nb_premier };
+      });
+      return { candidats:[...candidats], ouvert, classement, votants:votes.length };
+    },
+    async voter(p){ votes.push([...p]); },
+    async estAdmin(){ return admin; },
+    async connexion(){ admin = true; },
+    async deconnexion(){ admin = false; },
+    async ajouter(fiche, blob){ candidats.push({ id:uuid(), numero:++n, ...fiche, photo_url:URL.createObjectURL(blob) }); },
+    async supprimer(c){ candidats.splice(candidats.findIndex(x=>x.id===c.id),1); votes = votes.filter(v=>!v.includes(c.id)); },
+    async ouvrir(b){ ouvert = b; },
+    async remiseAZero(){ votes = []; }
+  };
+}
+
+/* ---------- Chargement ---------- */
+async function rafraichir(force){
+  try {
+    const d = await api.charger();
+    const empreinte = JSON.stringify(d);
+    if (!force && empreinte === etat.empreinte) return;
+    etat.empreinte = empreinte;
+    Object.assign(etat, { candidats:d.candidats, ouvert:d.ouvert, classement:d.classement, votants:d.votants });
+    etat.choix = etat.choix.filter(id => etat.candidats.some(c => c.id===id));
+    afficher();
+  } catch (e) {
+    console.error(e);
+    if (!etat.empreinte) $("#app").replaceChildren(h("p",{class:"vide"},h("span",{class:"gros"},"😕"),"Impossible de charger le concours. Réessaie dans un instant."));
+  }
+}
+function tries(){
+  const pts = new Map(etat.classement.map(r => [r.candidat_id, r]));
+  return etat.candidats.map(c => ({ ...c, points:Number(pts.get(c.id)?.points||0), premiers:Number(pts.get(c.id)?.nb_premier||0) }))
+    .sort((a,b) => b.points-a.points || b.premiers-a.premiers || a.numero-b.numero);
+}
+
+/* ---------- Affichage ---------- */
+function afficher(){
+  const p = $("#pastille");
+  p.textContent = etat.ouvert ? "Votes ouverts" : "Votes clos";
+  p.classList.toggle("clos", !etat.ouvert);
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("actif", b.dataset.onglet===etat.onglet));
+  const app = $("#app");
+  if (etat.onglet==="galerie") app.replaceChildren(...vueGalerie());
+  else if (etat.onglet==="classement") app.replaceChildren(...vueClassement());
+  else app.replaceChildren(...vueAdmin());
+  afficherBarre();
+}
+function zoom(c){
+  const z = $("#zoom");
+  z.querySelector("img").src = c.photo_url;
+  z.querySelector("p").textContent = `N° ${c.numero} · ${c.prenom} (${c.classe})` + (c.titre ? ` — ${c.titre}` : "");
+  z.hidden = false;
+}
+$("#zoom").addEventListener("click", () => $("#zoom").hidden = true);
+
+function vueGalerie(){
+  if (!etat.candidats.length) return [h("p",{class:"vide"},h("span",{class:"gros"},"🕯️"),"Les Hanoukiot arrivent bientôt…")];
+  const verrou = !!etat.aVote || !etat.ouvert;
+  const choix = etat.aVote || etat.choix;
+  const aide = etat.aVote ? "Voici tes 3 coups de cœur. Merci pour ton vote !"
+    : !etat.ouvert ? "Les votes sont clos. Rendez-vous dans le classement !"
+    : "Touche une Hanoukia pour la placer 1re, 2e puis 3e.";
+  return [
+    h("p",{class:"aide"},aide),
+    h("div",{class:"grille"}, etat.candidats.map(c => {
+      const rang = choix.indexOf(c.id);
+      return h("div",{class:"carte"+(rang>=0?" choisie":""), onclick:() => !verrou && basculer(c.id)},
+        h("img",{src:c.photo_url, alt:"Hanoukia de "+c.prenom, loading:"lazy"}),
+        h("span",{class:"num"},"N° "+c.numero),
+        h("button",{class:"loupe","aria-label":"Agrandir", onclick:e => { e.stopPropagation(); zoom(c); }},"🔍"),
+        rang>=0 && h("span",{class:"medaille"},MEDAILLES[rang]),
+        h("div",{class:"info"}, h("div",{class:"nom"},c.prenom), h("div",{class:"classe"},c.classe + (c.titre ? " · "+c.titre : ""))));
+    }))
+  ];
+}
+function basculer(id){
+  const i = etat.choix.indexOf(id);
+  if (i>=0) etat.choix.splice(i,1);
+  else if (etat.choix.length>=3) return toast("Tu as déjà 3 coups de cœur : retires-en un d'abord.");
+  else etat.choix.push(id);
+  afficher();
+}
+function afficherBarre(){
+  const b = $("#barre");
+  if (etat.onglet!=="galerie" || !etat.ouvert || etat.candidats.length<3){ b.hidden = true; return; }
+  b.hidden = false;
+  if (etat.aVote){ b.replaceChildren(h("div",{class:"merci"},"✨ Ton vote est bien enregistré. Hanouka Sameah ! ✨")); return; }
+  const cases = [0,1,2].map(i => {
+    const c = etat.candidats.find(x => x.id===etat.choix[i]);
+    return h("div",{class:"case"+(c?" pleine":"")}, c && h("img",{src:c.photo_url,alt:""}), h("span",{},MEDAILLES[i]));
+  });
+  b.replaceChildren(h("div",{class:"cases"},cases),
+    h("button",{class:"btn", disabled:etat.choix.length<3, onclick:valider}, etat.choix.length<3 ? `Encore ${3-etat.choix.length}` : "Valider mon vote"));
+}
+async function valider(e){
+  e.target.disabled = true;
+  try {
+    await api.voter(etat.choix);
+    etat.aVote = [...etat.choix]; memo.ecrire("hanouka_vote", etat.aVote);
+    confettis(); toast("Merci ! Ton vote compte 🎉");
+    await rafraichir(true);
+  } catch (err) {
+    console.error(err); e.target.disabled = false;
+    toast("Le vote n'a pas pu être enregistré. Réessaie.");
+  }
+}
+
+function vueClassement(){
+  const t = tries();
+  if (!t.length) return [h("p",{class:"vide"},h("span",{class:"gros"},"🏆"),"Pas encore de participants.")];
+  if (!t[0].points) return [h("p",{class:"vide"},h("span",{class:"gros"},"🗳️"),"Aucun vote pour l'instant. Sois le premier à voter !")];
+  const marche = (c,i) => c && h("div",{class:"marche p"+(i+1)},
+    h("img",{src:c.photo_url, alt:"Hanoukia de "+c.prenom, onclick:() => zoom(c)}),
+    h("div",{class:"socle"}, h("div",{class:"rang"},MEDAILLES[i]), h("div",{class:"nom"},c.prenom), h("div",{class:"pts"},c.points+" pts")));
+  const ligne = (c,i) => h("div",{class:"ligne"},
+    h("div",{class:"r"},i+1), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
+    h("div",{class:"qui"}, h("b",{},c.prenom), h("small",{},c.classe+" · N° "+c.numero)), h("div",{class:"pts"},c.points+" pts"));
+  const out = [
+    h("p",{class:"aide"},`${etat.votants} vote${etat.votants>1?"s":""} · 1re place = 3 pts, 2e = 2 pts, 3e = 1 pt`),
+    h("div",{class:"podium"}, marche(t[1],1)||h("div"), marche(t[0],0), marche(t[2],2)||h("div"))
+  ];
+  if (t.length>3) out.push(h("h2",{},"🌟 Top 10"), h("div",{class:"liste"}, t.slice(3,10).map((c,i) => ligne(c,i+3))));
+  if (t.length>10) out.push(h("h2",{},"Tous les autres participants"), h("div",{class:"liste"}, t.slice(10).map((c,i) => ligne(c,i+10))));
+  return out;
+}
+
+function vueAdmin(){
+  if (!etat.admin){
+    const email = h("input",{type:"email", autocomplete:"username", placeholder:"direction@…"});
+    const mdp = h("input",{type:"password", autocomplete:"current-password"});
+    return [h("form",{class:"panneau", onsubmit:async e => {
+        e.preventDefault();
+        try { await api.connexion(email.value.trim(), mdp.value); etat.admin = true; afficher(); }
+        catch (err) { toast(err.message || "Connexion impossible."); }
+      }},
+      h("h2",{},"🔐 Espace direction"),
+      DEMO && h("p",{class:"aide"},"Mode démo : clique simplement sur « Se connecter »."),
+      h("label",{},"E-mail"), email, h("label",{},"Mot de passe"), mdp,
+      h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Se connecter")))];
+  }
+  const prenom = h("input",{type:"text", maxlength:"30", required:true});
+  const classe = h("input",{type:"text", maxlength:"20", required:true, placeholder:"CE1 A"});
+  const titre = h("input",{type:"text", maxlength:"60", placeholder:"(facultatif)"});
+  const apercu = h("img",{class:"apercu", alt:"", hidden:true});
+  const fichier = h("input",{type:"file", accept:"image/*", required:true, onchange:() => {
+    const f = fichier.files[0]; apercu.hidden = !f; if (f) apercu.src = URL.createObjectURL(f);
+  }});
+  const action = async (fn, ok) => { try { await fn(); if (ok) toast(ok); await rafraichir(true); } catch (e) { console.error(e); toast("Action refusée : " + (e.message||"erreur")); } };
+  return [
+    h("div",{class:"panneau"},
+      h("div",{class:"stats"},
+        h("div",{class:"stat"},h("b",{},etat.candidats.length),"Hanoukiot"),
+        h("div",{class:"stat"},h("b",{},etat.votants),"votes")),
+      h("div",{class:"rangee"},
+        h("button",{class:"btn", onclick:() => action(() => api.ouvrir(!etat.ouvert), etat.ouvert ? "Votes fermés" : "Votes ouverts")}, etat.ouvert ? "Fermer les votes" : "Ouvrir les votes"),
+        h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; afficher(); }},"Se déconnecter"))),
+    h("form",{class:"panneau", onsubmit:async e => {
+        e.preventDefault();
+        const bouton = e.target.querySelector("button[type=submit]"); bouton.disabled = true; bouton.textContent = "Envoi…";
+        try {
+          const blob = await compresser(fichier.files[0]);
+          await api.ajouter({ prenom:prenom.value.trim(), classe:classe.value.trim(), titre:titre.value.trim()||null }, blob);
+          toast("Hanoukia ajoutée 🕎"); await rafraichir(true);
+        } catch (err) { console.error(err); toast("Ajout impossible : " + (err.message||"erreur")); bouton.disabled = false; bouton.textContent = "Ajouter"; }
+      }},
+      h("h2",{},"➕ Ajouter une Hanoukia"),
+      h("label",{},"Prénom de l'enfant"), prenom, h("label",{},"Classe"), classe,
+      h("label",{},"Nom de l'œuvre"), titre, h("label",{},"Photo"), fichier, apercu,
+      h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Ajouter"))),
+    h("div",{class:"panneau"},
+      h("h2",{},"📋 Participants"),
+      h("div",{class:"liste"}, etat.candidats.length ? etat.candidats.map(c => h("div",{class:"ligne"},
+        h("div",{class:"r"},c.numero), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
+        h("div",{class:"qui"}, h("b",{},c.prenom), h("small",{},c.classe)),
+        h("button",{class:"btn danger", onclick:() => confirm(`Supprimer la Hanoukia de ${c.prenom} ? Les votes qui la citent seront supprimés aussi.`) && action(() => api.supprimer(c), "Supprimée")},"🗑️")))
+        : h("p",{class:"aide"},"Aucun participant pour l'instant."))),
+    h("div",{class:"panneau"},
+      h("h2",{},"⚠️ Zone sensible"),
+      h("button",{class:"btn danger", onclick:() => confirm("Effacer TOUS les votes ? C'est définitif.") && action(() => api.remiseAZero(), "Votes remis à zéro")},"Remettre les votes à zéro"))
+  ];
+}
+async function compresser(fichier){
+  const img = await createImageBitmap(fichier, { imageOrientation:"from-image" }).catch(() => createImageBitmap(fichier));
+  const e = Math.min(1, 1400/Math.max(img.width, img.height));
+  const cv = h("canvas",{width:Math.round(img.width*e), height:Math.round(img.height*e)});
+  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+  return new Promise((ok,ko) => cv.toBlob(b => b ? ok(b) : ko(new Error("image illisible")), "image/jpeg", .82));
+}
+
+/* ---------- Décor ---------- */
+function hanoukia(){
+  const jour = Math.floor((new Date() - new Date(2026,11,4)) / 864e5) + 1;
+  const n = (jour>=1 && jour<=8) ? jour : 8;
+  const ordre = [8,7,6,5,3,2,1,0].slice(0,n);
+  $("#hanoukia").replaceChildren(...Array.from({length:9}, (_,i) =>
+    h("div",{class:"bougie" + (i===4 ? " chamach on" : ordre.includes(i) ? " on" : "")})));
+}
+function confettis(){
+  const cv = $("#confettis"), cx = cv.getContext("2d");
+  cv.width = innerWidth; cv.height = innerHeight;
+  const signes = ["🕎","✨","🍩","🪙","⭐","💙"];
+  const p = Array.from({length:70}, () => ({ x:Math.random()*cv.width, y:-20-Math.random()*cv.height*.5, v:2+Math.random()*4, d:(Math.random()-.5)*2, s:signes[Math.random()*signes.length|0], t:16+Math.random()*18 }));
+  const debut = performance.now();
+  (function tour(t){
+    cx.clearRect(0,0,cv.width,cv.height);
+    p.forEach(o => { o.y += o.v; o.x += o.d; cx.font = o.t+"px serif"; cx.fillText(o.s, o.x, o.y); });
+    if (t-debut < 3200) requestAnimationFrame(tour); else cx.clearRect(0,0,cv.width,cv.height);
+  })(debut);
+}
+
+/* ---------- Démarrage ---------- */
+document.querySelector("nav").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  etat.onglet = b.dataset.onglet; afficher(); scrollTo({ top:0 });
+});
+(async function demarrer(){
+  $("#ecole").textContent = CONFIG.ECOLE; $("#titre").textContent = CONFIG.TITRE; document.title = CONFIG.TITRE;
+  hanoukia();
+  if (DEMO){ $("#demo").hidden = false; api = apiDemo(); etat.aVote = null; }
+  else {
+    await new Promise((ok,ko) => { const s = h("script",{src:"https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"}); s.onload = ok; s.onerror = ko; document.head.append(s); })
+      .catch(() => toast("Connexion au serveur impossible."));
+    api = apiSupabase(supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY));
+    etat.admin = await api.estAdmin().catch(() => false);
+  }
+  await rafraichir(true);
+  setInterval(() => { if (etat.onglet!=="admin" && !document.hidden) rafraichir(false); }, 20000);
+})();
+</script>
+</body>
+</html>
