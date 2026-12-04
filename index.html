@@ -30,7 +30,7 @@ h1{margin:6px 0 4px;font-size:clamp(1.5rem,6vw,2.4rem);line-height:1.1;color:var
 .pastille.clos{background:#ff6b6b22;color:#ffb1b1;border-color:#ff6b6b66}
 .demo{margin:10px 16px 0;padding:8px 12px;border-radius:12px;background:#f6c45322;border:1px dashed var(--or);color:var(--or2);font-size:.82rem;text-align:center}
 nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;justify-content:center;padding:10px 12px;background:#0b1437cc;backdrop-filter:blur(10px)}
-nav button{border:1px solid var(--bord);background:var(--carte);padding:9px 14px;border-radius:99px;font-weight:700;cursor:pointer}
+nav button{border:1px solid var(--bord);background:var(--carte);padding:8px 11px;font-size:.9rem;white-space:nowrap;border-radius:99px;font-weight:700;cursor:pointer}
 nav button.actif{background:var(--or);color:#1a1440;border-color:var(--or)}
 main{max-width:980px;margin:0 auto;padding:12px}
 .aide{text-align:center;color:var(--doux);margin:4px 0 14px;font-size:.92rem}
@@ -97,6 +97,16 @@ input[type=file]{width:100%}
 #zoom img{max-width:100%;max-height:82vh;border-radius:14px}
 #zoom p{text-align:center;font-weight:800;margin:10px 0 0}
 #confettis{position:fixed;inset:0;pointer-events:none;z-index:25}
+#profil{position:fixed;inset:0;background:#000c;z-index:28;display:grid;place-items:center;padding:14px;overflow:auto}
+#profil .panneau{width:100%;margin:0;background:#16225a}
+.mention{font-size:.78rem;color:var(--doux);margin:12px 0 0;line-height:1.35}
+.sponsor{text-align:center}
+.sponsor img{max-width:240px;width:70%;background:#fff;border-radius:16px;padding:14px;margin:6px auto 10px;display:block}
+.sponsor .marque{font-size:1.5rem;font-weight:800;color:var(--or);margin:8px 0}
+.sponsor a.btn{display:inline-block;text-decoration:none;margin-top:10px}
+.annonce{max-width:640px}.annonce p{margin:0 0 8px}.annonce ul{margin:0;padding-left:20px;color:var(--doux);font-size:.92rem;line-height:1.5}
+footer{text-align:center;color:var(--doux);font-size:.8rem;padding:18px 12px 6px}
+footer a{color:var(--or2);font-weight:700}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -112,9 +122,11 @@ input[type=file]{width:100%}
 <nav>
   <button data-onglet="galerie" class="actif">🕎 Galerie</button>
   <button data-onglet="classement">🏆 Classement</button>
+  <button data-onglet="sponsor">🤝 Sponsor</button>
   <button data-onglet="admin" aria-label="Administration">🔐</button>
 </nav>
 <main id="app"><p class="vide"><span class="gros">🕯️</span>Chargement…</p></main>
+<footer>Site créé et offert par notre sponsor <a id="lienSponsor" target="_blank" rel="noopener"></a></footer>
 <div id="barre" hidden></div>
 <div id="toast" role="status"></div>
 <div id="zoom" hidden><div><img alt=""><p></p></div></div>
@@ -126,7 +138,18 @@ const CONFIG = {
   SUPABASE_URL: "https://zrqcxfrikloipmkibuue.supabase.co",   // ex. "https://abcdefgh.supabase.co"
   SUPABASE_KEY: "sb_publishable_Hr2Iwt1LQpzUQthhZmHByQ_k-1jP1JZ",   // clé publique « anon » / « publishable »
   ECOLE: "École Alliance · Les Pavillons-sous-Bois",
-  TITRE: "Le Grand Concours de Hanoukiot"
+  TITRE: "Le Grand Concours de Hanoukiot",
+  ANNONCE: {
+    TITRE: "🎉 Le concours est ouvert !",
+    TEXTE: "Nos enfants ont mis tout leur cœur dans leurs Hanoukiot : venez les admirer et votez pour vos 3 préférées.",
+    REGLES: ["Les Hanoukiot sont présentées de façon anonyme : on juge l'œuvre, pas l'artiste.", "Chaque création mérite un bravo : on vote avec le cœur, jamais contre quelqu'un.", "Un seul vote par personne, pour que chaque enfant ait sa chance.", "On encourage tous les participants, petits et grands. Hanouka Sameah !"]
+  },
+  SPONSOR: {
+    NOM: "Compta Panda Expertise",
+    SITE: "https://compta-panda.com/",
+    LOGO: "https://compta-panda.com/assets/img/logo/compta-panda-expertise.webp",
+    TEXTE: "Ce site a été créé et offert à l'école par le cabinet d'expertise comptable Compta Panda Expertise, fier sponsor du concours de Hanoukiot."
+  }
 };
 /* ============================================================= */
 
@@ -134,6 +157,7 @@ const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY;
 const MEDAILLES = ["🥇","🥈","🥉"];
 const POINTS = [3,2,1];
 const $ = s => document.querySelector(s);
+const anonyme = c => "Hanoukia n° " + c.numero;   // les prénoms ne sont jamais montrés au public
 
 function h(tag, attrs, ...enfants){
   const e = document.createElement(tag);
@@ -170,7 +194,7 @@ function toast(msg){
 
 /* ---------- État ---------- */
 const etat = { onglet:"galerie", candidats:[], classement:[], ouvert:true, votants:0,
-  choix:[], aVote: memo.lire("hanouka_vote"), admin:false, empreinte:"" };
+  choix:[], aVote: memo.lire("hanouka_vote"), profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
 let api;
 
 /* ---------- Accès aux données : Supabase ---------- */
@@ -178,16 +202,22 @@ function apiSupabase(sb){
   return {
     async charger(){
       const [c,r,k,n] = await Promise.all([
-        sb.from("candidates").select("*").order("numero"),
+        etat.admin ? sb.from("candidates").select("*").order("numero") : sb.rpc("candidats_publics"),
         sb.from("reglages").select("votes_ouverts").eq("id",1).maybeSingle(),
         sb.rpc("classement"), sb.rpc("nb_votants")
       ]);
       if (c.error) throw c.error;
       return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, classement:k.data||[], votants:n.data||0 };
     },
-    async voter(p){
-      const { error } = await sb.from("votes").insert({ voter_id:idVotant(), premier:p[0], deuxieme:p[1], troisieme:p[2] });
-      if (error && error.code !== "23505") throw error;
+    async voter(p, profil){
+      const { error } = await sb.from("votes").insert({ voter_id:idVotant(), premier:p[0], deuxieme:p[1], troisieme:p[2],
+        prenom:profil.prenom, nom:profil.nom, email:profil.email.toLowerCase() });
+      if (error) throw (error.code === "23505" ? new Error("DEJA_VOTE") : error);
+    },
+    async listeVotes(){
+      const { data, error } = await sb.from("votes").select("*").order("created_at");
+      if (error) throw error;
+      return data || [];
     },
     async estAdmin(){
       const { data } = await sb.auth.getSession();
@@ -232,7 +262,7 @@ function apiDemo(){
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'><rect width='300' height='300' fill='hsl(${(i*47)%360} 55% 32%)'/><text x='150' y='195' font-size='140' text-anchor='middle'>🕎</text></svg>`);
   let n = 0;
   const candidats = noms.map(([prenom,classe],i) => ({ id:"d"+i, numero:++n, prenom, classe, titre:null, photo_url:image(i) }));
-  let votes = [], ouvert = true, admin = false;
+  let votes = [], fiches = [], ouvert = true, admin = false;
   for (let i=0;i<23;i++){
     const m = candidats.map(c=>c.id).sort(()=>Math.random()-.5);
     votes.push(m.slice(0,3));
@@ -246,7 +276,8 @@ function apiDemo(){
       });
       return { candidats:[...candidats], ouvert, classement, votants:votes.length };
     },
-    async voter(p){ votes.push([...p]); },
+    async voter(p, profil){ votes.push([...p]); fiches.push({ created_at:new Date().toISOString(), ...profil, premier:p[0], deuxieme:p[1], troisieme:p[2] }); },
+    async listeVotes(){ return [...fiches]; },
     async estAdmin(){ return admin; },
     async connexion(){ admin = true; },
     async deconnexion(){ admin = false; },
@@ -287,34 +318,40 @@ function afficher(){
   const app = $("#app");
   if (etat.onglet==="galerie") app.replaceChildren(...vueGalerie());
   else if (etat.onglet==="classement") app.replaceChildren(...vueClassement());
+  else if (etat.onglet==="sponsor") app.replaceChildren(...vueSponsor());
   else app.replaceChildren(...vueAdmin());
   afficherBarre();
 }
 function zoom(c){
   const z = $("#zoom");
   z.querySelector("img").src = c.photo_url;
-  z.querySelector("p").textContent = `N° ${c.numero} · ${c.prenom} (${c.classe})` + (c.titre ? ` — ${c.titre}` : "");
+  z.querySelector("p").textContent = anonyme(c) + (c.titre ? ` — ${c.titre}` : "");
   z.hidden = false;
 }
 $("#zoom").addEventListener("click", () => $("#zoom").hidden = true);
 
 function vueGalerie(){
-  if (!etat.candidats.length) return [h("p",{class:"vide"},h("span",{class:"gros"},"🕯️"),"Les Hanoukiot arrivent bientôt…")];
+  if (!etat.candidats.length) return [
+    h("div",{class:"panneau annonce"}, h("h2",{},CONFIG.ANNONCE.TITRE), h("p",{},CONFIG.ANNONCE.TEXTE),
+      h("ul",{}, CONFIG.ANNONCE.REGLES.map(r => h("li",{},r)))),
+    h("p",{class:"vide"},h("span",{class:"gros"},"🕯️"),"Les Hanoukiot arrivent bientôt…")];
   const verrou = !!etat.aVote || !etat.ouvert;
   const choix = etat.aVote || etat.choix;
   const aide = etat.aVote ? "Voici tes 3 coups de cœur. Merci pour ton vote !"
     : !etat.ouvert ? "Les votes sont clos. Rendez-vous dans le classement !"
     : "Touche une Hanoukia pour la placer 1re, 2e puis 3e.";
+  const A = CONFIG.ANNONCE;
   return [
+    h("div",{class:"panneau annonce"}, h("h2",{},A.TITRE), h("p",{},A.TEXTE),
+      h("ul",{}, A.REGLES.map(r => h("li",{},r)))),
     h("p",{class:"aide"},aide),
     h("div",{class:"grille"}, etat.candidats.map(c => {
       const rang = choix.indexOf(c.id);
       return h("div",{class:"carte"+(rang>=0?" choisie":""), onclick:() => !verrou && basculer(c.id)},
-        h("img",{src:c.photo_url, alt:"Hanoukia de "+c.prenom, loading:"lazy"}),
-        h("span",{class:"num"},"N° "+c.numero),
+        h("img",{src:c.photo_url, alt:anonyme(c), loading:"lazy"}),
         h("button",{class:"loupe","aria-label":"Agrandir", onclick:e => { e.stopPropagation(); zoom(c); }},"🔍"),
         rang>=0 && h("span",{class:"medaille"},MEDAILLES[rang]),
-        h("div",{class:"info"}, h("div",{class:"nom"},c.prenom), h("div",{class:"classe"},c.classe + (c.titre ? " · "+c.titre : ""))));
+        h("div",{class:"info"}, h("div",{class:"nom"},anonyme(c)), c.titre && h("div",{class:"classe"},c.titre)));
     }))
   ];
 }
@@ -337,17 +374,83 @@ function afficherBarre(){
   b.replaceChildren(h("div",{class:"cases"},cases),
     h("button",{class:"btn", disabled:etat.choix.length<3, onclick:valider}, etat.choix.length<3 ? `Encore ${3-etat.choix.length}` : "Valider mon vote"));
 }
-async function valider(e){
-  e.target.disabled = true;
+function valider(){
+  if (etat.profil) envoyerVote(); else ouvrirProfil();
+}
+function ouvrirProfil(){
+  const p = etat.profil || {};
+  const prenom = h("input",{type:"text", maxlength:"40", required:true, autocomplete:"given-name", value:p.prenom||""});
+  const nom = h("input",{type:"text", maxlength:"40", required:true, autocomplete:"family-name", value:p.nom||""});
+  const email = h("input",{type:"email", maxlength:"120", required:true, autocomplete:"email", value:p.email||""});
+  const fermer = () => boite.remove();
+  const boite = h("div",{id:"profil"}, h("form",{class:"panneau", onsubmit:e => {
+      e.preventDefault();
+      etat.profil = { prenom:prenom.value.trim(), nom:nom.value.trim(), email:email.value.trim() };
+      memo.ecrire("hanouka_profil", etat.profil);
+      fermer(); envoyerVote();
+    }},
+    h("h2",{},"👤 Mon profil de participant"),
+    h("p",{class:"aide"},"Un dernier pas avant de valider ton vote."),
+    h("label",{},"Prénom"), prenom, h("label",{},"Nom"), nom, h("label",{},"E-mail"), email,
+    h("p",{class:"mention"},"Un seul vote par adresse e-mail. Ton nom et ton e-mail ne sont visibles que par la direction de l'école, qui s'en sert pour vérifier les votes."),
+    h("div",{class:"rangee"},
+      h("button",{class:"btn", type:"submit"},"Valider mon vote"),
+      h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))));
+  document.body.append(boite); prenom.focus();
+}
+async function envoyerVote(){
   try {
-    await api.voter(etat.choix);
+    await api.voter(etat.choix, etat.profil);
     etat.aVote = [...etat.choix]; memo.ecrire("hanouka_vote", etat.aVote);
-    confettis(); toast("Merci ! Ton vote compte 🎉");
+    confettis(); toast("Merci " + etat.profil.prenom + " ! Ton vote compte 🎉");
     await rafraichir(true);
   } catch (err) {
-    console.error(err); e.target.disabled = false;
-    toast("Le vote n'a pas pu être enregistré. Réessaie.");
+    console.error(err);
+    if (err.message === "DEJA_VOTE"){ toast("Cette adresse e-mail (ou cet appareil) a déjà voté."); etat.profil = null; }
+    else toast("Le vote n'a pas pu être enregistré. Réessaie.");
   }
+}
+
+function vueSponsor(){
+  const S = CONFIG.SPONSOR;
+  const logo = h("img",{src:S.LOGO, alt:"Logo "+S.NOM});
+  logo.addEventListener("error", () => logo.remove());
+  return [h("div",{class:"panneau sponsor"},
+    h("h2",{},"🤝 Notre sponsor"),
+    logo, h("div",{class:"marque"},S.NOM), h("p",{},S.TEXTE),
+    h("a",{class:"btn", href:S.SITE, target:"_blank", rel:"noopener"},"Découvrir "+S.NOM+" →"))];
+}
+
+/* ---------- Exports de la liste des votes (admin) ---------- */
+function charger(src){
+  return new Promise((ok,ko) => { const sc = h("script",{src}); sc.onload = ok; sc.onerror = () => ko(new Error("bibliothèque indisponible")); document.head.append(sc); });
+}
+async function lignesVotes(){
+  const votes = await api.listeVotes();
+  const nomDe = id => { const c = etat.candidats.find(x => x.id===id); return c ? `N° ${c.numero} - ${c.prenom} (${c.classe})` : "(supprimée)"; };
+  return votes.map(v => ({ "Date":new Date(v.created_at).toLocaleString("fr-FR"), "Prénom":v.prenom||"", "Nom":v.nom||"", "E-mail":v.email||"",
+    "1re place":nomDe(v.premier), "2e place":nomDe(v.deuxieme), "3e place":nomDe(v.troisieme) }));
+}
+async function exporterExcel(){
+  const lignes = await lignesVotes();
+  if (!lignes.length) return toast("Aucun vote à exporter.");
+  if (!window.XLSX) await charger("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
+  const feuille = XLSX.utils.json_to_sheet(lignes);
+  feuille["!cols"] = [{wch:18},{wch:16},{wch:18},{wch:30},{wch:26},{wch:26},{wch:26}];
+  const classeur = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(classeur, feuille, "Votes");
+  XLSX.writeFile(classeur, "votes-concours-hanoukiot.xlsx");
+}
+async function exporterPdf(){
+  const lignes = await lignesVotes();
+  if (!lignes.length) return toast("Aucun vote à exporter.");
+  if (!window.jspdf) await charger("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
+  if (!window.jspdf.jsPDF.API.autoTable) await charger("https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js");
+  const doc = new window.jspdf.jsPDF({ orientation:"landscape" });
+  doc.setFontSize(15); doc.text("Concours de Hanoukiot - Liste des votes", 14, 15);
+  doc.setFontSize(10); doc.text(`${lignes.length} vote(s) - édité le ${new Date().toLocaleString("fr-FR")}`, 14, 22);
+  const colonnes = Object.keys(lignes[0]);
+  doc.autoTable({ head:[colonnes], body:lignes.map(l => colonnes.map(c => l[c])), startY:27, styles:{ fontSize:8 }, headStyles:{ fillColor:[27,42,107] } });
+  doc.save("votes-concours-hanoukiot.pdf");
 }
 
 function vueClassement(){
@@ -355,11 +458,11 @@ function vueClassement(){
   if (!t.length) return [h("p",{class:"vide"},h("span",{class:"gros"},"🏆"),"Pas encore de participants.")];
   if (!t[0].points) return [h("p",{class:"vide"},h("span",{class:"gros"},"🗳️"),"Aucun vote pour l'instant. Sois le premier à voter !")];
   const marche = (c,i) => c && h("div",{class:"marche p"+(i+1)},
-    h("img",{src:c.photo_url, alt:"Hanoukia de "+c.prenom, onclick:() => zoom(c)}),
-    h("div",{class:"socle"}, h("div",{class:"rang"},MEDAILLES[i]), h("div",{class:"nom"},c.prenom), h("div",{class:"pts"},c.points+" pts")));
+    h("img",{src:c.photo_url, alt:anonyme(c), onclick:() => zoom(c)}),
+    h("div",{class:"socle"}, h("div",{class:"rang"},MEDAILLES[i]), h("div",{class:"nom"},anonyme(c)), h("div",{class:"pts"},c.points+" pts")));
   const ligne = (c,i) => h("div",{class:"ligne"},
     h("div",{class:"r"},i+1), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
-    h("div",{class:"qui"}, h("b",{},c.prenom), h("small",{},c.classe+" · N° "+c.numero)), h("div",{class:"pts"},c.points+" pts"));
+    h("div",{class:"qui"}, h("b",{},anonyme(c)), c.titre && h("small",{},c.titre)), h("div",{class:"pts"},c.points+" pts"));
   const out = [
     h("p",{class:"aide"},`${etat.votants} vote${etat.votants>1?"s":""} · 1re place = 3 pts, 2e = 2 pts, 3e = 1 pt`),
     h("div",{class:"podium"}, marche(t[1],1)||h("div"), marche(t[0],0), marche(t[2],2)||h("div"))
@@ -375,7 +478,7 @@ function vueAdmin(){
     const mdp = h("input",{type:"password", autocomplete:"current-password"});
     return [h("form",{class:"panneau", onsubmit:async e => {
         e.preventDefault();
-        try { await api.connexion(email.value.trim(), mdp.value); etat.admin = true; afficher(); }
+        try { await api.connexion(email.value.trim(), mdp.value); etat.admin = true; await rafraichir(true); }
         catch (err) { toast(err.message || "Connexion impossible."); }
       }},
       h("h2",{},"🔐 Espace direction"),
@@ -398,7 +501,7 @@ function vueAdmin(){
         h("div",{class:"stat"},h("b",{},etat.votants),"votes")),
       h("div",{class:"rangee"},
         h("button",{class:"btn", onclick:() => action(() => api.ouvrir(!etat.ouvert), etat.ouvert ? "Votes fermés" : "Votes ouverts")}, etat.ouvert ? "Fermer les votes" : "Ouvrir les votes"),
-        h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; afficher(); }},"Se déconnecter"))),
+        h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; await rafraichir(true); }},"Se déconnecter"))),
     h("form",{class:"panneau", onsubmit:async e => {
         e.preventDefault();
         const bouton = e.target.querySelector("button[type=submit]"); bouton.disabled = true; bouton.textContent = "Envoi…";
@@ -414,11 +517,18 @@ function vueAdmin(){
       h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Ajouter"))),
     h("div",{class:"panneau"},
       h("h2",{},"📋 Participants"),
+      h("p",{class:"aide"},"Les prénoms et classes ne sont visibles qu'ici : le public ne voit que « Hanoukia n° … »."),
       h("div",{class:"liste"}, etat.candidats.length ? etat.candidats.map(c => h("div",{class:"ligne"},
         h("div",{class:"r"},c.numero), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
         h("div",{class:"qui"}, h("b",{},c.prenom), h("small",{},c.classe)),
         h("button",{class:"btn danger", onclick:() => confirm(`Supprimer la Hanoukia de ${c.prenom} ? Les votes qui la citent seront supprimés aussi.`) && action(() => api.supprimer(c), "Supprimée")},"🗑️")))
         : h("p",{class:"aide"},"Aucun participant pour l'instant."))),
+    h("div",{class:"panneau"},
+      h("h2",{},"🗳️ Liste des votes"),
+      h("p",{class:"aide"},"Prénom, nom, e-mail et classement de chaque votant."),
+      h("div",{class:"rangee"},
+        h("button",{class:"btn", onclick:() => exporterExcel().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📊 Excel"),
+        h("button",{class:"btn", onclick:() => exporterPdf().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📄 PDF"))),
     h("div",{class:"panneau"},
       h("h2",{},"⚠️ Zone sensible"),
       h("button",{class:"btn danger", onclick:() => confirm("Effacer TOUS les votes ? C'est définitif.") && action(() => api.remiseAZero(), "Votes remis à zéro")},"Remettre les votes à zéro"))
@@ -461,6 +571,7 @@ document.querySelector("nav").addEventListener("click", e => {
 (async function demarrer(){
   $("#ecole").textContent = CONFIG.ECOLE; $("#titre").textContent = CONFIG.TITRE; document.title = CONFIG.TITRE;
   hanoukia();
+  const lien = $("#lienSponsor"); lien.textContent = CONFIG.SPONSOR.NOM; lien.href = CONFIG.SPONSOR.SITE;
   if (DEMO){ $("#demo").hidden = false; api = apiDemo(); etat.aVote = null; }
   else {
     await new Promise((ok,ko) => { const s = h("script",{src:"https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"}); s.onload = ok; s.onerror = ko; document.head.append(s); })
