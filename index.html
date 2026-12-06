@@ -131,6 +131,10 @@ select,input[type=datetime-local]{width:100%;padding:12px;border-radius:12px;bor
 .jury{max-width:640px;border-color:var(--or);font-size:.92rem}
 .code{font-family:ui-monospace,Menlo,monospace;font-weight:800;letter-spacing:.12em;background:#0b143799;border-radius:8px;padding:6px 8px;color:var(--or2);user-select:all}
 .stat small{color:var(--doux);font-size:.72rem}
+.partenaires{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:10px}
+.partenaire{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:84px;padding:12px;border-radius:14px;background:#0b143799;border:1px solid var(--bord);color:var(--txt);text-decoration:none}
+.sponsor .partenaire img{width:auto;max-width:100%;max-height:56px;margin:0;padding:6px;border-radius:8px}
+input[type=number],input[type=tel]{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bord);background:#0b143799}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -248,7 +252,7 @@ const etat = {
   onglet: APPLI ? "admin" : "galerie",
   concours: memo.lire("hanouka_concours")==="secondaire" ? "secondaire" : "primaire",
   filtre: "total",
-  candidats:[], classement:[], comptes:[], juges:[],
+  candidats:[], classement:[], comptes:[], juges:[], sponsors:[], cagnotte:0, demandes:[],
   ouvert:true, ouvertBrut:true, fin:null, tour:1, sponsor:true, poids:50,
   choix:{ primaire:[], secondaire:[] }, votes:{ primaire:null, secondaire:null },
   profil: memo.lire("hanouka_profil"), juge: seance.lire("hanouka_juge"),
@@ -266,10 +270,11 @@ function apiSupabase(sb){
         sb.from("reglages").select("votes_ouverts, tour, sponsor_visible, fin_votes, poids_jury").eq("id",1).maybeSingle(),
         sb.rpc("classement"), sb.rpc("compte_votes")
       ]);
+      const [sp,cg] = await Promise.all([sb.rpc("sponsors_publics"), sb.rpc("cagnotte")]);
       if (c.error) throw c.error;
       const g = r.data || {};
       return { candidats:c.data||[], ouvert:g.votes_ouverts !== false, tour:g.tour||1, sponsor:g.sponsor_visible !== false,
-        fin:g.fin_votes||null, poids:g.poids_jury ?? 50, classement:k.data||[], comptes:n.data||[] };
+        fin:g.fin_votes||null, poids:g.poids_jury ?? 50, classement:k.data||[], comptes:n.data||[], sponsors:sp.data||[], cagnotte:Number(cg.data||0) };
     },
     async voter(concours, p, profil){
       const { error } = await sb.from("votes").insert({ voter_id:idVotant(), concours, premier:p[0], deuxieme:p[1], troisieme:p[2],
@@ -327,6 +332,13 @@ function apiSupabase(sb){
       if (j.error) throw j.error;
       return (j.data||[]).map(x => ({ ...x, deja:(v.data||[]).filter(y => y.juge_id===x.id).map(y => y.concours) }));
     },
+    async proposerSponsor(fiche){ ok(await sb.from("sponsors").insert(fiche)); },
+    async demandes(){ return ok(await sb.from("sponsors").select("*").order("created_at")) || []; },
+    async majSponsor(d, maj, blob){
+      if (blob) maj = { ...maj, logo_url:await this.televerser(blob) };
+      ok(await sb.from("sponsors").update(maj).eq("id", d.id));
+    },
+    async supprimerSponsor(d){ ok(await sb.from("sponsors").delete().eq("id", d.id)); },
     async ajouterJuge(nom){ ok(await sb.from("juges").insert({ nom, code:codeJuge() })); },
     async supprimerJuge(j){ ok(await sb.from("juges").delete().eq("id", j.id)); }
   };
@@ -337,12 +349,13 @@ async function rafraichir(force){
   try {
     const d = await api.charger();
     const juges = etat.admin ? await api.juges().catch(() => etat.juges) : [];
-    const empreinte = JSON.stringify([d, juges]);
+    const demandes = etat.admin ? await api.demandes().catch(() => etat.demandes) : [];
+    const empreinte = JSON.stringify([d, juges, demandes]);
     if (!force && empreinte === etat.empreinte) return;
     etat.empreinte = empreinte;
     const fini = !!d.fin && Date.now() >= new Date(d.fin).getTime();
     Object.assign(etat, { candidats:d.candidats, ouvertBrut:d.ouvert, ouvert:d.ouvert && !fini, fin:d.fin, tour:d.tour,
-      sponsor:d.sponsor, poids:d.poids, classement:d.classement, comptes:d.comptes, juges });
+      sponsor:d.sponsor, poids:d.poids, classement:d.classement, comptes:d.comptes, juges, sponsors:d.sponsors, cagnotte:d.cagnotte, demandes });
     for (const [k] of CONCOURS){
       const existe = id => etat.candidats.some(c => c.id===id && c.concours===k);
       etat.choix[k] = etat.choix[k].filter(existe);
@@ -553,21 +566,61 @@ function vueClassement(){
   return out;
 }
 
+const lienSur = u => /^https?:\/\//i.test(u||"") ? u : null;
 function vueSponsor(){
   const S = CONFIG.SPONSOR;
   const logo = h("img",{src:S.LOGO, alt:"Logo "+S.NOM});
   logo.addEventListener("error", () => logo.remove());
-  return [h("div",{class:"panneau sponsor"},
-    h("h2",{},"🤝 Notre sponsor"),
-    logo, h("div",{class:"marque"},S.NOM), h("p",{},S.TEXTE),
-    h("a",{class:"btn", href:S.SITE, target:"_blank", rel:"noopener"},"Découvrir "+S.NOM+" →")),
+  const vignette = p => {
+    const contenu = [p.logo_url && h("img",{src:p.logo_url, alt:"", loading:"lazy"}), h("b",{},p.entreprise)];
+    return lienSur(p.site) ? h("a",{class:"partenaire", href:p.site, target:"_blank", rel:"noopener"},contenu) : h("div",{class:"partenaire"},contenu);
+  };
+  return [
     h("div",{class:"panneau sponsor"},
-      h("h2",{},"💼 Nos activités"),
-      h("div",{class:"activites"}, S.ACTIVITES.map(([e,t,d]) => h("div",{class:"activite"}, h("b",{},e+" "+t), h("small",{},d))))),
+      h("h2",{},"🤝 Notre sponsor principal"),
+      logo, h("div",{class:"marque"},S.NOM), h("p",{},S.TEXTE),
+      h("a",{class:"btn", href:S.SITE, target:"_blank", rel:"noopener"},"Découvrir "+S.NOM+" →")),
     h("div",{class:"panneau sponsor"},
-      h("h2",{},S.ALLIANCE_PRO.TITRE), h("p",{},S.ALLIANCE_PRO.TEXTE),
+      h("h2",{},"🎁 Nos sponsors"),
+      etat.cagnotte > 0 && h("p",{}, h("span",{class:"marque"}, etat.cagnotte.toLocaleString("fr-FR") + " €"), h("br"), "de cartes cadeaux offertes aux gagnants grâce à nos sponsors"),
+      etat.sponsors.length ? h("div",{class:"partenaires"}, etat.sponsors.map(vignette)) : h("p",{class:"aide"},"Soyez le premier à soutenir le concours !")),
+    h("div",{class:"panneau sponsor"},
+      h("h2",{},"✨ Devenir sponsor"),
+      h("p",{},"Votre entreprise apparaît dans la liste des sponsors du concours et s'engage à offrir une carte cadeau aux gagnants."),
+      h("button",{class:"btn", onclick:ouvrirSponsor},"Je deviens sponsor →")),
+    h("div",{class:"panneau sponsor"},
+      h("h2",{},"💼 Nos autres activités"),
+      h("div",{class:"activites"}, S.ACTIVITES.map(([e,t,d]) => h("div",{class:"activite"}, h("b",{},e+" "+t), h("small",{},d)))),
+      h("h2",{style:"margin-top:22px"},S.ALLIANCE_PRO.TITRE), h("p",{},S.ALLIANCE_PRO.TEXTE),
       h("ul",{}, S.ALLIANCE_PRO.POINTS.map(x => h("li",{},x))),
       h("a",{class:"btn", href:S.ALLIANCE_PRO.SITE, target:"_blank", rel:"noopener"},"Rejoindre Alliance Pro →"))];
+}
+function ouvrirSponsor(){
+  const champ = (type, max, extra) => h("input",{type, maxlength:String(max), ...extra});
+  const entreprise = champ("text",80,{required:true, autocomplete:"organization"});
+  const contact = champ("text",80,{required:true, autocomplete:"name"});
+  const email = champ("email",120,{required:true, autocomplete:"email"});
+  const telephone = champ("tel",30,{autocomplete:"tel", placeholder:"(facultatif)"});
+  const site = champ("text",200,{placeholder:"(facultatif) www.monentreprise.fr"});
+  const montant = h("input",{type:"number", min:"1", max:"100000", step:"1", required:true, inputmode:"numeric", placeholder:"Montant en euros"});
+  const message = champ("text",300,{placeholder:"(facultatif)"});
+  boite("✨ Devenir sponsor", fermer => [
+    h("label",{},"Nom de l'entreprise"), entreprise, h("label",{},"Votre nom"), contact,
+    h("label",{},"E-mail"), email, h("label",{},"Téléphone"), telephone, h("label",{},"Site internet"), site,
+    h("label",{},"Carte cadeau offerte aux gagnants (€)"), montant, h("label",{},"Un mot pour l'école"), message,
+    h("p",{class:"mention"},"Aucun paiement en ligne : la direction vous recontacte pour la remise de la carte cadeau. Votre entreprise apparaît sur le site après validation par la direction ; vos coordonnées et le montant ne sont vus que par elle."),
+    h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Envoyer ma demande"), h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))
+  ], async (fermer, bouton) => {
+    bouton.disabled = true;
+    const url = site.value.trim();
+    try {
+      await api.proposerSponsor({ entreprise:entreprise.value.trim(), contact:contact.value.trim(), email:email.value.trim().toLowerCase(),
+        telephone:telephone.value.trim()||null, site:url ? (/^https?:\/\//i.test(url) ? url : "https://"+url) : null,
+        montant:Math.round(Number(montant.value)), message:message.value.trim()||null });
+      fermer(); confettis(); toast("Merci ! Votre demande est envoyée à la direction 🎁");
+    } catch (e) { console.error(e); bouton.disabled = false; toast("Envoi impossible. Vérifiez les champs et réessayez."); }
+  });
+  entreprise.focus();
 }
 
 /* ---------- Liste des votes (admin) ---------- */
@@ -743,6 +796,20 @@ function vueAdmin(){
           h("button",{class:"btn danger", "aria-label":"Supprimer", onclick:() => confirm(`Supprimer la Hanoukia n° ${c.numero}${c.prenom ? " de "+c.prenom : ""} (${nomConcours(k).toLowerCase()}) ? Les votes qui la citent seront supprimés aussi.`) && action(() => api.supprimer(c), "Supprimée")},"🗑️")))
           : h("p",{class:"aide"},"Aucun participant pour l'instant."))]; })),
     h("div",{class:"panneau"},
+      h("h2",{},"🎁 Sponsors"),
+      h("p",{class:"aide"}, `Cagnotte validée : ${etat.cagnotte.toLocaleString("fr-FR")} €. Une demande n'apparaît sur le site qu'après validation.`),
+      h("div",{class:"liste"}, etat.demandes.length ? etat.demandes.map(d => {
+        const logo = h("input",{type:"file", accept:"image/*", hidden:true, onchange:async () => { if (!logo.files[0]) return; try { const blob = await compresser(logo.files[0]); await action(() => api.majSponsor(d, {}, blob), "Logo ajouté"); } catch (e) { erreur("Logo refusé")(e); } }});
+        return h("div",{class:"ligne", style:"flex-wrap:wrap"},
+          d.logo_url && h("img",{src:d.logo_url, alt:"", style:"background:#fff;object-fit:contain"}),
+          h("div",{class:"qui"}, h("b",{}, (d.statut==="valide" ? "✅ " : "⏳ ") + d.entreprise + " · " + d.montant.toLocaleString("fr-FR") + " €"),
+            h("small",{}, [d.contact, d.email, d.telephone].filter(Boolean).join(" · "), d.message && h("br"), d.message && "« " + d.message + " »")),
+          logo,
+          h("button",{class:"btn sec", onclick:() => action(() => api.majSponsor(d, { statut:d.statut==="valide" ? "attente" : "valide" }), d.statut==="valide" ? "Sponsor retiré du site" : "Sponsor affiché sur le site")}, d.statut==="valide" ? "Masquer" : "Valider"),
+          h("button",{class:"btn sec", "aria-label":"Ajouter le logo", onclick:() => logo.click()},"🖼️"),
+          h("button",{class:"btn danger", "aria-label":"Supprimer", onclick:() => confirm(`Supprimer la demande de ${d.entreprise} ?`) && action(() => api.supprimerSponsor(d), "Demande supprimée")},"🗑️"));
+      }) : h("p",{class:"aide"},"Aucune demande de sponsor pour l'instant."))),
+    h("div",{class:"panneau"},
       h("h2",{},"🗳️ Liste des votes"),
       h("p",{class:"aide"}, "Votes internet et votes du jury des deux concours." + (APPLI ? " Les exports Excel et PDF se font depuis le site, dans un navigateur." : "")),
       h("div",{class:"rangee"},
@@ -764,7 +831,8 @@ async function compresser(fichier){
   const img = await createImageBitmap(fichier, { imageOrientation:"from-image" }).catch(() => createImageBitmap(fichier));
   const e = Math.min(1, 1400/Math.max(img.width, img.height));
   const cv = h("canvas",{width:Math.round(img.width*e), height:Math.round(img.height*e)});
-  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+  const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);   // fond blanc pour les logos transparents
+  cx.drawImage(img, 0, 0, cv.width, cv.height);
   return new Promise((ok,ko) => cv.toBlob(b => b ? ok(b) : ko(new Error("image illisible")), "image/jpeg", .82));
 }
 
