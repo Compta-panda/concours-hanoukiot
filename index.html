@@ -135,6 +135,10 @@ select,input[type=datetime-local]{width:100%;padding:12px;border-radius:12px;bor
 .partenaire{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:84px;padding:12px;border-radius:14px;background:#0b143799;border:1px solid var(--bord);color:var(--txt);text-decoration:none}
 .sponsor .partenaire img{width:auto;max-width:100%;max-height:56px;margin:0;padding:6px;border-radius:8px}
 input[type=number],input[type=tel]{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bord);background:#0b143799}
+nav{flex-wrap:wrap}
+textarea{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bord);background:#0b143799;color:inherit;font:inherit;resize:vertical}
+.projet{max-width:640px}
+.sponsor.projet img{max-height:160px;width:auto;max-width:80%}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -150,7 +154,8 @@ input[type=number],input[type=tel]{width:100%;padding:12px;border-radius:12px;bo
 <nav>
   <button data-onglet="galerie" class="actif">🕎 Galerie</button>
   <button data-onglet="classement">🏆 Classement</button>
-  <button data-onglet="sponsor">🤝 Sponsor</button>
+  <button data-onglet="sponsor">🤝 Sponsors</button>
+  <button data-onglet="activites">💡 Activités</button>
   <button data-onglet="admin" aria-label="Administration">🔐</button>
 </nav>
 <main id="app"><p class="vide"><span class="gros">🕯️</span>Chargement…</p></main>
@@ -252,7 +257,7 @@ const etat = {
   onglet: APPLI ? "admin" : "galerie",
   concours: memo.lire("hanouka_concours")==="secondaire" ? "secondaire" : "primaire",
   filtre: "total",
-  candidats:[], classement:[], comptes:[], juges:[], sponsors:[], cagnotte:0, demandes:[],
+  candidats:[], classement:[], comptes:[], juges:[], sponsors:[], cagnotte:0, demandes:[], projets:[],
   ouvert:true, ouvertBrut:true, fin:null, tour:1, sponsor:true, poids:50,
   choix:{ primaire:[], secondaire:[] }, votes:{ primaire:null, secondaire:null },
   profil: memo.lire("hanouka_profil"), juge: seance.lire("hanouka_juge"),
@@ -270,11 +275,11 @@ function apiSupabase(sb){
         sb.from("reglages").select("votes_ouverts, tour, sponsor_visible, fin_votes, poids_jury").eq("id",1).maybeSingle(),
         sb.rpc("classement"), sb.rpc("compte_votes")
       ]);
-      const [sp,cg] = await Promise.all([sb.rpc("sponsors_publics"), sb.rpc("cagnotte")]);
+      const [sp,cg,pj] = await Promise.all([sb.rpc("sponsors_publics"), sb.rpc("cagnotte"), sb.from("projets").select("*").order("created_at")]);
       if (c.error) throw c.error;
       const g = r.data || {};
       return { candidats:c.data||[], ouvert:g.votes_ouverts !== false, tour:g.tour||1, sponsor:g.sponsor_visible !== false,
-        fin:g.fin_votes||null, poids:g.poids_jury ?? 50, classement:k.data||[], comptes:n.data||[], sponsors:sp.data||[], cagnotte:Number(cg.data||0) };
+        fin:g.fin_votes||null, poids:g.poids_jury ?? 50, classement:k.data||[], comptes:n.data||[], sponsors:sp.data||[], cagnotte:Number(cg.data||0), projets:pj.data||[] };
     },
     async voter(concours, p, profil){
       const { error } = await sb.from("votes").insert({ voter_id:idVotant(), concours, premier:p[0], deuxieme:p[1], troisieme:p[2],
@@ -332,6 +337,11 @@ function apiSupabase(sb){
       if (j.error) throw j.error;
       return (j.data||[]).map(x => ({ ...x, deja:(v.data||[]).filter(y => y.juge_id===x.id).map(y => y.concours) }));
     },
+    async enregistrerProjet(p, fiche, blob){
+      if (blob) fiche = { ...fiche, image_url:await this.televerser(blob) };
+      ok(p ? await sb.from("projets").update(fiche).eq("id", p.id) : await sb.from("projets").insert(fiche));
+    },
+    async supprimerProjet(p){ ok(await sb.from("projets").delete().eq("id", p.id)); },
     async proposerSponsor(fiche){ ok(await sb.from("sponsors").insert(fiche)); },
     async demandes(){ return ok(await sb.from("sponsors").select("*").order("created_at")) || []; },
     async majSponsor(d, maj, blob){
@@ -355,7 +365,7 @@ async function rafraichir(force){
     etat.empreinte = empreinte;
     const fini = !!d.fin && Date.now() >= new Date(d.fin).getTime();
     Object.assign(etat, { candidats:d.candidats, ouvertBrut:d.ouvert, ouvert:d.ouvert && !fini, fin:d.fin, tour:d.tour,
-      sponsor:d.sponsor, poids:d.poids, classement:d.classement, comptes:d.comptes, juges, sponsors:d.sponsors, cagnotte:d.cagnotte, demandes });
+      sponsor:d.sponsor, poids:d.poids, classement:d.classement, comptes:d.comptes, juges, sponsors:d.sponsors, cagnotte:d.cagnotte, projets:d.projets, demandes });
     for (const [k] of CONCOURS){
       const existe = id => etat.candidats.some(c => c.id===id && c.concours===k);
       etat.choix[k] = etat.choix[k].filter(existe);
@@ -393,7 +403,7 @@ function afficher(){
   if (etat.onglet==="sponsor" && !etat.sponsor) etat.onglet = "galerie";
   $("nav [data-onglet=sponsor]").hidden = !etat.sponsor; $("footer").hidden = !etat.sponsor;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("actif", b.dataset.onglet===etat.onglet));
-  const vue = { galerie:vueGalerie, classement:vueClassement, sponsor:vueSponsor, admin:vueAdmin }[etat.onglet];
+  const vue = { galerie:vueGalerie, classement:vueClassement, sponsor:vueSponsor, activites:vueActivites, admin:vueAdmin }[etat.onglet];
   $("#app").replaceChildren(...vue().flat(Infinity).filter(Boolean));
   afficherBarre(); rebours();
 }
@@ -577,23 +587,49 @@ function vueSponsor(){
   };
   return [
     h("div",{class:"panneau sponsor"},
-      h("h2",{},"🤝 Notre sponsor principal"),
+      h("h2",{},"🤝 Nos sponsors"),
+      h("p",{class:"aide"},"Un grand merci à ceux qui rendent ce concours possible."),
       logo, h("div",{class:"marque"},S.NOM), h("p",{},S.TEXTE),
-      h("a",{class:"btn", href:S.SITE, target:"_blank", rel:"noopener"},"Découvrir "+S.NOM+" →")),
-    h("div",{class:"panneau sponsor"},
-      h("h2",{},"🎁 Nos sponsors"),
-      etat.cagnotte > 0 && h("p",{}, h("span",{class:"marque"}, etat.cagnotte.toLocaleString("fr-FR") + " €"), h("br"), "de cartes cadeaux offertes aux gagnants grâce à nos sponsors"),
-      etat.sponsors.length ? h("div",{class:"partenaires"}, etat.sponsors.map(vignette)) : h("p",{class:"aide"},"Soyez le premier à soutenir le concours !")),
+      h("p",{class:"aide"}, S.ACTIVITES.map(x => x[1]).join(" · ")),
+      h("a",{class:"btn", href:S.SITE, target:"_blank", rel:"noopener"},"Découvrir "+S.NOM+" →"),
+      etat.sponsors.length ? h("div",{class:"partenaires", style:"margin-top:22px"}, etat.sponsors.map(vignette)) : null,
+      etat.cagnotte > 0 && h("p",{style:"margin-top:18px"}, h("span",{class:"marque"}, "🎁 " + etat.cagnotte.toLocaleString("fr-FR") + " €"), h("br"), "de cartes cadeaux offertes aux gagnants grâce à nos sponsors")),
     h("div",{class:"panneau sponsor"},
       h("h2",{},"✨ Devenir sponsor"),
-      h("p",{},"Votre entreprise apparaît dans la liste des sponsors du concours et s'engage à offrir une carte cadeau aux gagnants."),
-      h("button",{class:"btn", onclick:ouvrirSponsor},"Je deviens sponsor →")),
-    h("div",{class:"panneau sponsor"},
-      h("h2",{},"💼 Nos autres activités"),
-      h("div",{class:"activites"}, S.ACTIVITES.map(([e,t,d]) => h("div",{class:"activite"}, h("b",{},e+" "+t), h("small",{},d)))),
-      h("h2",{style:"margin-top:22px"},S.ALLIANCE_PRO.TITRE), h("p",{},S.ALLIANCE_PRO.TEXTE),
-      h("ul",{}, S.ALLIANCE_PRO.POINTS.map(x => h("li",{},x))),
-      h("a",{class:"btn", href:S.ALLIANCE_PRO.SITE, target:"_blank", rel:"noopener"},"Rejoindre Alliance Pro →"))];
+      h("p",{},"Votre entreprise rejoint la liste des sponsors du concours et s'engage à offrir une carte cadeau aux gagnants."),
+      h("button",{class:"btn", onclick:ouvrirSponsor},"Je deviens sponsor →"))];
+}
+function vueActivites(){
+  if (!etat.projets.length) return [h("p",{class:"vide"},h("span",{class:"gros"},"💡"),"D'autres projets arrivent bientôt…")];
+  return [h("p",{class:"aide"},"Découvrez les autres projets portés autour de l'école."),
+    ...etat.projets.map(p => h("div",{class:"panneau sponsor projet"},
+      p.image_url && h("img",{src:p.image_url, alt:"", loading:"lazy"}),
+      h("h2",{},p.titre),
+      p.description && h("p",{style:"white-space:pre-line"},p.description),
+      lienSur(p.lien) && h("a",{class:"btn", href:p.lien, target:"_blank", rel:"noopener"},"Découvrir →")))];
+}
+function ficheProjet(p){
+  const titre = h("input",{type:"text", maxlength:"80", required:true, value:p ? p.titre : ""});
+  const description = h("textarea",{maxlength:"600", rows:"5"}, p ? (p.description||"") : "");
+  const lien = h("input",{type:"text", maxlength:"200", placeholder:"(facultatif) www.monprojet.fr", value:p ? (p.lien||"") : ""});
+  const apercu = h("img",{class:"apercu", alt:"", hidden:!(p && p.image_url), src:p && p.image_url});
+  const fichier = h("input",{type:"file", accept:"image/*", hidden:true, onchange:() => { const f = fichier.files[0]; if (f){ apercu.hidden = false; apercu.src = URL.createObjectURL(f); } }});
+  boite(p ? "✏️ Modifier le projet" : "➕ Nouveau projet", fermer => [
+    h("label",{},"Titre"), titre, h("label",{},"Présentation"), description, h("label",{},"Lien"), lien,
+    apercu, fichier,
+    h("div",{class:"rangee"}, h("button",{class:"btn sec", type:"button", onclick:() => fichier.click()},"🖼️ Image ou logo")),
+    h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Enregistrer"), h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))
+  ], async (fermer, bouton) => {
+    bouton.disabled = true; bouton.textContent = "Envoi…";
+    const url = lien.value.trim();
+    try {
+      const blob = fichier.files[0] ? await compresser(fichier.files[0]) : null;
+      await api.enregistrerProjet(p, { titre:titre.value.trim(), description:description.value.trim()||null,
+        lien:url ? (/^https?:\/\//i.test(url) ? url : "https://"+url) : null }, blob);
+      fermer(); toast("Projet enregistré"); await rafraichir(true);
+    } catch (e) { console.error(e); toast("Enregistrement impossible : " + (e.message||"erreur")); bouton.disabled = false; bouton.textContent = "Enregistrer"; }
+  });
+  titre.focus();
 }
 function ouvrirSponsor(){
   const champ = (type, max, extra) => h("input",{type, maxlength:String(max), ...extra});
@@ -809,6 +845,16 @@ function vueAdmin(){
           h("button",{class:"btn sec", "aria-label":"Ajouter le logo", onclick:() => logo.click()},"🖼️"),
           h("button",{class:"btn danger", "aria-label":"Supprimer", onclick:() => confirm(`Supprimer la demande de ${d.entreprise} ?`) && action(() => api.supprimerSponsor(d), "Demande supprimée")},"🗑️"));
       }) : h("p",{class:"aide"},"Aucune demande de sponsor pour l'instant."))),
+    h("div",{class:"panneau"},
+      h("h2",{},"💡 Autres activités"),
+      h("p",{class:"aide"},"Les projets présentés dans l'onglet « Activités » du site."),
+      h("div",{class:"liste"}, etat.projets.length ? etat.projets.map(p => h("div",{class:"ligne"},
+        p.image_url && h("img",{src:p.image_url, alt:"", style:"background:#fff;object-fit:contain"}),
+        h("div",{class:"qui"}, h("b",{},p.titre), h("small",{},p.lien || "sans lien")),
+        h("button",{class:"btn sec", "aria-label":"Modifier", onclick:() => ficheProjet(p)},"✏️"),
+        h("button",{class:"btn danger", "aria-label":"Supprimer", onclick:() => confirm(`Supprimer le projet « ${p.titre} » ?`) && action(() => api.supprimerProjet(p), "Projet supprimé")},"🗑️")))
+        : h("p",{class:"aide"},"Aucun projet pour l'instant.")),
+      h("div",{class:"rangee"}, h("button",{class:"btn", onclick:() => ficheProjet(null)},"➕ Ajouter un projet"))),
     h("div",{class:"panneau"},
       h("h2",{},"🗳️ Liste des votes"),
       h("p",{class:"aide"}, "Votes internet et votes du jury des deux concours." + (APPLI ? " Les exports Excel et PDF se font depuis le site, dans un navigateur." : "")),
