@@ -121,6 +121,16 @@ input[type=file]{width:100%}
 .annonce{max-width:640px}.annonce p{margin:0 0 8px}.annonce ul{margin:0;padding-left:20px;color:var(--doux);font-size:.92rem;line-height:1.5}
 footer{text-align:center;color:var(--doux);font-size:.8rem;padding:18px 12px 6px}
 footer a{color:var(--or2);font-weight:700}
+.segments{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px auto 12px}
+.segments button{border:1px solid var(--bord);background:var(--carte);padding:10px 16px;border-radius:99px;font-weight:800;cursor:pointer}
+.segments button.actif{background:var(--or);color:#1a1440;border-color:var(--or)}
+.segments.petits button{padding:7px 12px;font-size:.85rem;font-weight:700}
+.segments.petits button.actif{background:#fff;color:#1a1440;border-color:#fff}
+select,input[type=datetime-local]{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bord);background:#0b143799;color-scheme:dark}
+.lien{background:none;border:0;padding:4px;color:var(--or2);font-weight:700;text-decoration:underline;cursor:pointer}
+.jury{max-width:640px;border-color:var(--or);font-size:.92rem}
+.code{font-family:ui-monospace,Menlo,monospace;font-weight:800;letter-spacing:.12em;background:#0b143799;border-radius:8px;padding:6px 8px;color:var(--or2);user-select:all}
+.stat small{color:var(--doux);font-size:.72rem}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -129,11 +139,10 @@ footer a{color:var(--or2);font-weight:700}
   <div class="hanoukia" id="hanoukia" aria-hidden="true"></div>
   <div class="ecole" id="ecole"></div>
   <h1 id="titre"></h1>
-  <p class="sous">Vote pour tes 3 Hanoukiot préférées 🕎</p>
+  <p class="sous">Deux concours, primaire et secondaire : vote pour tes 3 Hanoukiot préférées 🕎</p>
   <span class="pastille" id="pastille">…</span>
   <div class="rebours" id="rebours" hidden><div class="t">🕯️ Fin des votes dans</div><div class="pieces" id="pieces"></div></div>
 </header>
-<div class="demo" id="demo" hidden>Mode démo : données fictives, rien n'est enregistré.</div>
 <nav>
   <button data-onglet="galerie" class="actif">🕎 Galerie</button>
   <button data-onglet="classement">🏆 Classement</button>
@@ -159,7 +168,7 @@ const CONFIG = {
     TEXTE: "Nos enfants ont mis tout leur cœur dans leurs Hanoukiot : venez les admirer et votez pour vos 3 préférées.",
     TITRE_CLOS: "🏆 Les votes sont clos !",
     TEXTE_CLOS: "Merci à tous les enfants pour leurs magnifiques Hanoukiot et à tous les parents pour leurs votes. Rendez-vous dans le classement !",
-    REGLES: ["Les Hanoukiot sont présentées de façon anonyme : on juge l'œuvre, pas l'artiste.", "Chaque création mérite un bravo : on vote avec le cœur, jamais contre quelqu'un.", "Un seul vote par personne, pour que chaque enfant ait sa chance.", "On encourage tous les participants, petits et grands. Hanouka Sameah !"]
+    REGLES: ["Les Hanoukiot sont présentées de façon anonyme : on juge l'œuvre, pas l'artiste.", "Chaque création mérite un bravo : on vote avec le cœur, jamais contre quelqu'un.", "Un seul vote par personne et par concours, pour que chaque enfant ait sa chance.", "On encourage tous les participants, petits et grands. Hanouka Sameah !"]
   },
   SPONSOR: {
     NOM: "Compta Panda Expertise",
@@ -185,10 +194,11 @@ const CONFIG = {
 };
 /* ============================================================= */
 
-const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY;
 const APPLI = new URLSearchParams(location.search).has("appli");   // ouvert depuis l'appli Android
 const MEDAILLES = ["🥇","🥈","🥉"];
-const POINTS = [3,2,1];
+const CONCOURS = [["primaire","🎒 Primaire"],["secondaire","🎓 Secondaire"]];
+const FILTRES = [["total","Total"],["internet","Vote internet"],["jury","Vote du jury"]];
+const nomConcours = k => k==="secondaire" ? "Secondaire" : "Primaire";
 const $ = s => document.querySelector(s);
 const anonyme = c => "Hanoukia n° " + c.numero;   // les prénoms ne sont jamais montrés au public
 
@@ -200,7 +210,7 @@ function h(tag, attrs, ...enfants){
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v===true ? "" : v);
   }
-  for (const c of enfants.flat()){
+  for (const c of enfants.flat(Infinity)){
     if (c==null || c===false) continue;
     e.append(c.nodeType ? c : document.createTextNode(String(c)));
   }
@@ -209,6 +219,10 @@ function h(tag, attrs, ...enfants){
 const memo = {
   lire(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
   ecrire(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const seance = {
+  lire(k){ try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } },
+  ecrire(k,v){ try { v==null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
 function uuid(){
   return (crypto.randomUUID ? crypto.randomUUID() :
@@ -219,48 +233,63 @@ function idVotant(){
   if (!v){ v = uuid(); memo.ecrire("hanouka_votant", v); }
   return v;
 }
+function codeJuge(){
+  const lettres = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", t = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(t, n => lettres[n % lettres.length]).join("");
+}
 let minuteurToast;
 function toast(msg){
   const t = $("#toast"); t.textContent = msg; t.classList.add("vu");
-  clearTimeout(minuteurToast); minuteurToast = setTimeout(() => t.classList.remove("vu"), 2600);
+  clearTimeout(minuteurToast); minuteurToast = setTimeout(() => t.classList.remove("vu"), 2800);
 }
 
 /* ---------- État ---------- */
-const etat = { onglet: APPLI ? "admin" : "galerie", candidats:[], classement:[], ouvert:true, votants:0,
-  choix:[], derniereClasse:"", aVote:null, tour:1, sponsor:true, fin:null, ouvertBrut:true, profil: memo.lire("hanouka_profil"), admin:false, empreinte:"" };
+const etat = {
+  onglet: APPLI ? "admin" : "galerie",
+  concours: memo.lire("hanouka_concours")==="secondaire" ? "secondaire" : "primaire",
+  filtre: "total",
+  candidats:[], classement:[], comptes:[], juges:[],
+  ouvert:true, ouvertBrut:true, fin:null, tour:1, sponsor:true, poids:50,
+  choix:{ primaire:[], secondaire:[] }, votes:{ primaire:null, secondaire:null },
+  profil: memo.lire("hanouka_profil"), juge: seance.lire("hanouka_juge"),
+  admin:false, derniereClasse:"", dernierConcours:"primaire", empreinte:""
+};
 let api;
 
-/* ---------- Accès aux données : Supabase ---------- */
+/* ---------- Accès aux données ---------- */
 function apiSupabase(sb){
+  const ok = r => { if (r.error) throw r.error; return r.data; };
   return {
     async charger(){
       const [c,r,k,n] = await Promise.all([
         etat.admin ? sb.from("candidates").select("*").order("numero") : sb.rpc("candidats_publics"),
-        sb.from("reglages").select("votes_ouverts, tour, sponsor_visible, fin_votes").eq("id",1).maybeSingle(),
-        sb.rpc("classement"), sb.rpc("nb_votants")
+        sb.from("reglages").select("votes_ouverts, tour, sponsor_visible, fin_votes, poids_jury").eq("id",1).maybeSingle(),
+        sb.rpc("classement"), sb.rpc("compte_votes")
       ]);
       if (c.error) throw c.error;
-      return { candidats:c.data||[], ouvert:r.data ? r.data.votes_ouverts : true, tour:r.data ? r.data.tour : 1, sponsor:r.data ? r.data.sponsor_visible !== false : true, fin:r.data ? r.data.fin_votes : null, classement:k.data||[], votants:n.data||0 };
+      const g = r.data || {};
+      return { candidats:c.data||[], ouvert:g.votes_ouverts !== false, tour:g.tour||1, sponsor:g.sponsor_visible !== false,
+        fin:g.fin_votes||null, poids:g.poids_jury ?? 50, classement:k.data||[], comptes:n.data||[] };
     },
-    async voter(p, profil){
-      const { error } = await sb.from("votes").insert({ voter_id:idVotant(), premier:p[0], deuxieme:p[1], troisieme:p[2],
+    async voter(concours, p, profil){
+      const { error } = await sb.from("votes").insert({ voter_id:idVotant(), concours, premier:p[0], deuxieme:p[1], troisieme:p[2],
         prenom:profil.prenom, nom:profil.nom, email:profil.email.toLowerCase() });
       if (error) throw (error.code === "23505" ? new Error("DEJA_VOTE") : error);
     },
-    async supprimerVote(v){
-      const { error } = await sb.from("votes").delete().eq("voter_id", v.voter_id);
-      if (error) throw error;
+    async verifierJuge(code){
+      const d = ok(await sb.rpc("verifier_juge", { p_code:code }));
+      return d && d.length ? { code:code.trim().toUpperCase(), nom:d[0].nom, deja:d[0].deja||[] } : null;
     },
-    async listeVotes(){
-      const { data, error } = await sb.from("votes").select("*").order("created_at");
-      if (error) throw error;
-      return data || [];
+    async voterJuge(code, concours, p){
+      const { error } = await sb.rpc("voter_juge", { p_code:code, p_concours:concours, p1:p[0], p2:p[1], p3:p[2] });
+      if (!error) return;
+      const m = error.message || "";
+      throw new Error(["DEJA_VOTE","CODE_INVALIDE","VOTES_CLOS"].find(x => m.includes(x)) || m);
     },
     async estAdmin(){
       const { data } = await sb.auth.getSession();
       if (!data.session) return false;
-      const r = await sb.rpc("est_admin");
-      return r.data === true;
+      return (await sb.rpc("est_admin")).data === true;
     },
     async connexion(email, mdp){
       const { error } = await sb.auth.signInWithPassword({ email, password:mdp });
@@ -268,86 +297,38 @@ function apiSupabase(sb){
       if (!(await this.estAdmin())){ await sb.auth.signOut(); throw new Error("Ce compte n'est pas administrateur."); }
     },
     async deconnexion(){ await sb.auth.signOut(); },
-    async ajouter(fiche, blob){
+    async televerser(blob){
       const chemin = uuid() + ".jpg";
-      const up = await sb.storage.from("photos").upload(chemin, blob, { contentType:"image/jpeg" });
-      if (up.error) throw up.error;
-      const url = sb.storage.from("photos").getPublicUrl(chemin).data.publicUrl;
-      const { error } = await sb.from("candidates").insert({ ...fiche, photo_url:url });
-      if (error) throw error;
+      ok(await sb.storage.from("photos").upload(chemin, blob, { contentType:"image/jpeg" }));
+      return sb.storage.from("photos").getPublicUrl(chemin).data.publicUrl;
+    },
+    async ajouter(fiche, blob){
+      ok(await sb.from("candidates").insert({ ...fiche, photo_url:await this.televerser(blob) }));
     },
     async modifier(c, fiche, blob){
       const maj = { ...fiche };
-      if (blob){
-        const chemin = uuid() + ".jpg";
-        const up = await sb.storage.from("photos").upload(chemin, blob, { contentType:"image/jpeg" });
-        if (up.error) throw up.error;
-        maj.photo_url = sb.storage.from("photos").getPublicUrl(chemin).data.publicUrl;
-      }
-      const { error } = await sb.from("candidates").update(maj).eq("id", c.id);
-      if (error) throw error;
+      if (blob) maj.photo_url = await this.televerser(blob);
+      ok(await sb.from("candidates").update(maj).eq("id", c.id));
       if (blob) await sb.storage.from("photos").remove([c.photo_url.split("/").pop()]);
     },
     async supprimer(c){
-      const { error } = await sb.from("candidates").delete().eq("id", c.id);
-      if (error) throw error;
+      ok(await sb.from("candidates").delete().eq("id", c.id));
       await sb.storage.from("photos").remove([c.photo_url.split("/").pop()]);
     },
-    async ouvrir(b){
-      const { error } = await sb.from("reglages").update({ votes_ouverts:b }).eq("id",1);
-      if (error) throw error;
-    },
-    async montrerSponsor(b){
-      const { error } = await sb.from("reglages").update({ sponsor_visible:b }).eq("id",1);
-      if (error) throw error;
-    },
-    async fixerFin(iso){
-      const { error } = await sb.from("reglages").update({ fin_votes:iso }).eq("id",1);
-      if (error) throw error;
-    },
+    async regler(maj){ ok(await sb.from("reglages").update(maj).eq("id",1)); },
     async remiseAZero(){
-      const { error } = await sb.from("votes").delete().neq("voter_id","");
-      if (error) throw error;
-      const r = await sb.from("reglages").update({ tour:etat.tour+1 }).eq("id",1);   // libère les appareils qui avaient déjà voté
-      if (r.error) throw r.error;
-    }
-  };
-}
-
-/* ---------- Accès aux données : démo ---------- */
-function apiDemo(){
-  const noms = [["Noa","CE1"],["Eden","CP"],["Liam","CE2"],["Yaël","CM1"],["Adam","CM2"],["Lina","CP"],["Nathan","CE1"],["Sarah","CE2"],["Ilan","CM1"],["Maya","CM2"],["Ruben","CP"],["Tali","CE2"]];
-  const image = i => "data:image/svg+xml," + encodeURIComponent(
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'><rect width='300' height='300' fill='hsl(${(i*47)%360} 55% 32%)'/><text x='150' y='195' font-size='140' text-anchor='middle'>🕎</text></svg>`);
-  let n = 0;
-  const candidats = noms.map(([prenom,classe],i) => ({ id:"d"+i, numero:++n, prenom, classe, titre:null, photo_url:image(i) }));
-  let votes = [], fiches = [], ouvert = true, admin = false, sponsor = true, fin = new Date(Date.now()+3*864e5+5*36e5).toISOString();
-  for (let i=0;i<23;i++){
-    const m = candidats.map(c=>c.id).sort(()=>Math.random()-.5);
-    votes.push(m.slice(0,3));
-  }
-  return {
-    async charger(){
-      const classement = candidats.map(c => {
-        let points = 0, nb_premier = 0;
-        votes.forEach(v => { const k = v.indexOf(c.id); if (k>=0){ points += POINTS[k]; if (k===0) nb_premier++; } });
-        return { candidat_id:c.id, points, nb_premier };
-      });
-      return { candidats:[...candidats], ouvert, tour:1, sponsor, fin, classement, votants:votes.length };
+      ok(await sb.from("votes").delete().neq("voter_id",""));
+      await this.regler({ tour:etat.tour+1 });   // libère les appareils qui avaient déjà voté
     },
-    async voter(p, profil){ votes.push([...p]); fiches.push({ voter_id:uuid(), created_at:new Date().toISOString(), ...profil, premier:p[0], deuxieme:p[1], troisieme:p[2] }); },
-    async listeVotes(){ return [...fiches]; },
-    async supprimerVote(v){ const i = fiches.indexOf(v); if (i>=0){ fiches.splice(i,1); votes.splice(votes.findIndex(x => x[0]===v.premier && x[1]===v.deuxieme && x[2]===v.troisieme),1); } },
-    async estAdmin(){ return admin; },
-    async connexion(){ admin = true; },
-    async deconnexion(){ admin = false; },
-    async ajouter(fiche, blob){ candidats.push({ id:uuid(), numero:++n, ...fiche, photo_url:URL.createObjectURL(blob) }); },
-    async modifier(c, fiche, blob){ const x = candidats.find(y => y.id===c.id); Object.assign(x, fiche); if (blob) x.photo_url = URL.createObjectURL(blob); },
-    async supprimer(c){ candidats.splice(candidats.findIndex(x=>x.id===c.id),1); votes = votes.filter(v=>!v.includes(c.id)); },
-    async ouvrir(b){ ouvert = b; },
-    async montrerSponsor(b){ sponsor = b; },
-    async fixerFin(iso){ fin = iso; },
-    async remiseAZero(){ votes = []; }
+    async listeVotes(){ return ok(await sb.from("votes").select("*").order("created_at")) || []; },
+    async supprimerVote(v){ ok(await sb.from("votes").delete().eq("id", v.id)); },
+    async juges(){
+      const [j,v] = await Promise.all([sb.from("juges").select("*").order("created_at"), sb.from("votes").select("juge_id, concours").eq("type","jury")]);
+      if (j.error) throw j.error;
+      return (j.data||[]).map(x => ({ ...x, deja:(v.data||[]).filter(y => y.juge_id===x.id).map(y => y.concours) }));
+    },
+    async ajouterJuge(nom){ ok(await sb.from("juges").insert({ nom, code:codeJuge() })); },
+    async supprimerJuge(j){ ok(await sb.from("juges").delete().eq("id", j.id)); }
   };
 }
 
@@ -355,26 +336,40 @@ function apiDemo(){
 async function rafraichir(force){
   try {
     const d = await api.charger();
-    const empreinte = JSON.stringify(d);
+    const juges = etat.admin ? await api.juges().catch(() => etat.juges) : [];
+    const empreinte = JSON.stringify([d, juges]);
     if (!force && empreinte === etat.empreinte) return;
     etat.empreinte = empreinte;
     const fini = !!d.fin && Date.now() >= new Date(d.fin).getTime();
-    Object.assign(etat, { candidats:d.candidats, ouvertBrut:d.ouvert, ouvert:d.ouvert && !fini, fin:d.fin, tour:d.tour, sponsor:d.sponsor, classement:d.classement, votants:d.votants });
-    if (!DEMO){   // vote mémorisé sur cet appareil, valable pour le tour en cours et des Hanoukiot qui existent encore
-      const v = memo.lire("hanouka_vote_t"+etat.tour);
-      etat.aVote = (Array.isArray(v) && v.every(id => etat.candidats.some(c => c.id===id))) ? v : null;
+    Object.assign(etat, { candidats:d.candidats, ouvertBrut:d.ouvert, ouvert:d.ouvert && !fini, fin:d.fin, tour:d.tour,
+      sponsor:d.sponsor, poids:d.poids, classement:d.classement, comptes:d.comptes, juges });
+    for (const [k] of CONCOURS){
+      const existe = id => etat.candidats.some(c => c.id===id && c.concours===k);
+      etat.choix[k] = etat.choix[k].filter(existe);
+      const v = memo.lire(`hanouka_vote_t${etat.tour}_${k}`);   // vote mémorisé sur cet appareil pour le tour en cours
+      etat.votes[k] = (Array.isArray(v) && v.every(existe)) ? v : null;
     }
-    etat.choix = etat.choix.filter(id => etat.candidats.some(c => c.id===id));
     afficher();
   } catch (e) {
     console.error(e);
     if (!etat.empreinte) $("#app").replaceChildren(h("p",{class:"vide"},h("span",{class:"gros"},"😕"),"Impossible de charger le concours. Réessaie dans un instant."));
   }
 }
+const duConcours = () => etat.candidats.filter(c => c.concours===etat.concours);
+const nbVotes = type => Number((etat.comptes.find(x => x.concours===etat.concours && x.type===type)||{}).n || 0);
 function tries(){
-  const pts = new Map(etat.classement.map(r => [r.candidat_id, r]));
-  return etat.candidats.map(c => ({ ...c, points:Number(pts.get(c.id)?.points||0), premiers:Number(pts.get(c.id)?.nb_premier||0) }))
-    .sort((a,b) => b.points-a.points || b.premiers-a.premiers || a.numero-b.numero);
+  const m = new Map(etat.classement.map(r => [r.candidat_id, r]));
+  const lignes = duConcours().map(c => { const r = m.get(c.id)||{};
+    return { ...c, pi:Number(r.points_internet||0), pj:Number(r.points_jury||0), fi:Number(r.premiers_internet||0), fj:Number(r.premiers_jury||0) }; });
+  const ti = lignes.reduce((s,l) => s+l.pi, 0), tj = lignes.reduce((s,l) => s+l.pj, 0), w = etat.poids/100;
+  for (const l of lignes){
+    const si = ti ? l.pi/ti : 0, sj = tj ? l.pj/tj : 0;
+    l.total = 100 * ((ti && tj) ? (1-w)*si + w*sj : (ti ? si : sj));   // un seul type de vote : il compte pour 100 %
+    l.valeur = etat.filtre==="internet" ? l.pi : etat.filtre==="jury" ? l.pj : l.total;
+    l.premiers = etat.filtre==="internet" ? l.fi : etat.filtre==="jury" ? l.fj : l.fi+l.fj;
+    l.texte = etat.filtre==="total" ? l.total.toFixed(1).replace(".",",")+" %" : l.valeur+" pts";
+  }
+  return { lignes:lignes.sort((a,b) => b.valeur-a.valeur || b.premiers-a.premiers || a.numero-b.numero), mixte:!!(ti && tj) };
 }
 
 /* ---------- Affichage ---------- */
@@ -385,17 +380,24 @@ function afficher(){
   if (etat.onglet==="sponsor" && !etat.sponsor) etat.onglet = "galerie";
   $("nav [data-onglet=sponsor]").hidden = !etat.sponsor; $("footer").hidden = !etat.sponsor;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("actif", b.dataset.onglet===etat.onglet));
-  const app = $("#app");
-  if (etat.onglet==="galerie") app.replaceChildren(...vueGalerie());
-  else if (etat.onglet==="classement") app.replaceChildren(...vueClassement());
-  else if (etat.onglet==="sponsor") app.replaceChildren(...vueSponsor());
-  else app.replaceChildren(...vueAdmin());
+  const vue = { galerie:vueGalerie, classement:vueClassement, sponsor:vueSponsor, admin:vueAdmin }[etat.onglet];
+  $("#app").replaceChildren(...vue().flat(Infinity).filter(Boolean));
   afficherBarre(); rebours();
+}
+function selecteur(){
+  return h("div",{class:"segments", role:"tablist", "aria-label":"Choix du concours"}, CONCOURS.map(([k,l]) =>
+    h("button",{class:etat.concours===k ? "actif" : "", onclick:() => { etat.concours = k; memo.ecrire("hanouka_concours", k); afficher(); }},
+      l + " (" + etat.candidats.filter(c => c.concours===k).length + ")")));
+}
+function champConcours(valeur){
+  const s = h("select",{}, CONCOURS.map(([k]) => h("option",{value:k}, "Concours " + nomConcours(k).toLowerCase())));
+  s.value = valeur || "primaire";
+  return s;
 }
 function zoom(c){
   const z = $("#zoom");
   z.querySelector("img").src = c.photo_url;
-  z.querySelector("p").textContent = anonyme(c) + (c.titre ? ` — ${c.titre}` : "");
+  z.querySelector("p").textContent = anonyme(c) + " · " + nomConcours(c.concours) + (c.titre ? ` — ${c.titre}` : "");
   z.hidden = false;
 }
 $("#zoom").addEventListener("click", () => $("#zoom").hidden = true);
@@ -406,84 +408,149 @@ function annonce(){
     ? h("div",{class:"panneau annonce"}, h("h2",{},A.TITRE), h("p",{},A.TEXTE), h("ul",{}, A.REGLES.map(r => h("li",{},r))))
     : h("div",{class:"panneau annonce"}, h("h2",{},A.TITRE_CLOS), h("p",{},A.TEXTE_CLOS));
 }
+const dejaVote = () => etat.juge ? etat.juge.deja.includes(etat.concours) : !!etat.votes[etat.concours];
+function bandeauJuge(){
+  return etat.juge
+    ? h("div",{class:"panneau jury"}, h("b",{},"⚖️ Mode jury : " + etat.juge.nom), " — ton vote compte dans le classement du jury. ",
+        h("button",{class:"lien", onclick:() => { etat.juge = null; seance.ecrire("hanouka_juge", null); afficher(); }},"Quitter le mode jury"))
+    : null;
+}
 function vueGalerie(){
-  if (!etat.candidats.length) return [
-    annonce(),
-    h("p",{class:"vide"},h("span",{class:"gros"},"🕯️"),"Les Hanoukiot arrivent bientôt…")];
-  const verrou = !!etat.aVote || !etat.ouvert;
-  const choix = etat.aVote || etat.choix;
-  const aide = etat.aVote ? "Voici tes 3 coups de cœur. Merci pour ton vote !"
+  const liste = duConcours();
+  const pied = !etat.juge && h("p",{class:"aide", style:"margin-top:22px"}, h("button",{class:"lien", onclick:ouvrirJuge},"⚖️ Je suis membre du jury"));
+  if (!liste.length) return [annonce(), bandeauJuge(), selecteur(),
+    h("p",{class:"vide"},h("span",{class:"gros"},"🕯️"),"Les Hanoukiot du concours " + nomConcours(etat.concours).toLowerCase() + " arrivent bientôt…"), pied];
+  const fait = dejaVote(), verrou = fait || !etat.ouvert;
+  const choix = (!etat.juge && etat.votes[etat.concours]) || etat.choix[etat.concours];
+  const aide = fait ? "Ton vote pour ce concours est enregistré. Merci ! Pense à l'autre concours 😉"
     : !etat.ouvert ? "Les votes sont clos. Rendez-vous dans le classement !"
+    : liste.length < 3 ? "Il faut au moins 3 Hanoukiot dans ce concours pour pouvoir voter."
     : "Touche une Hanoukia pour la placer 1re, 2e puis 3e.";
-  const A = CONFIG.ANNONCE;
   return [
-    annonce(),
+    annonce(), bandeauJuge(), selecteur(),
     h("p",{class:"aide"},aide),
-    h("div",{class:"grille"}, etat.candidats.map(c => {
+    h("div",{class:"grille"}, liste.map(c => {
       const rang = choix.indexOf(c.id);
       return h("div",{class:"carte"+(rang>=0?" choisie":""), onclick:() => !verrou && basculer(c.id)},
         h("img",{src:c.photo_url, alt:anonyme(c), loading:"lazy"}),
         h("button",{class:"loupe","aria-label":"Agrandir", onclick:e => { e.stopPropagation(); zoom(c); }},"🔍"),
         rang>=0 && h("span",{class:"medaille"},MEDAILLES[rang]),
         h("div",{class:"info"}, h("div",{class:"nom"},anonyme(c)), c.titre && h("div",{class:"classe"},c.titre)));
-    }))
+    })),
+    pied
   ];
 }
 function basculer(id){
-  const i = etat.choix.indexOf(id);
-  if (i>=0) etat.choix.splice(i,1);
-  else if (etat.choix.length>=3) return toast("Tu as déjà 3 coups de cœur : retires-en un d'abord.");
-  else etat.choix.push(id);
+  const choix = etat.choix[etat.concours], i = choix.indexOf(id);
+  if (i>=0) choix.splice(i,1);
+  else if (choix.length>=3) return toast("Tu as déjà 3 coups de cœur : retires-en un d'abord.");
+  else choix.push(id);
   afficher();
 }
 function afficherBarre(){
   const b = $("#barre");
-  if (etat.onglet!=="galerie" || !etat.ouvert || etat.candidats.length<3){ b.hidden = true; return; }
+  if (etat.onglet!=="galerie" || !etat.ouvert || duConcours().length<3){ b.hidden = true; return; }
   b.hidden = false;
-  if (etat.aVote){ b.replaceChildren(h("div",{class:"merci"},"✨ Ton vote est bien enregistré. Hanouka Sameah ! ✨")); return; }
+  if (dejaVote()){ b.replaceChildren(h("div",{class:"merci"},"✨ Vote enregistré pour le concours " + nomConcours(etat.concours).toLowerCase() + ". Hanouka Sameah ! ✨")); return; }
+  const choix = etat.choix[etat.concours];
   const cases = [0,1,2].map(i => {
-    const c = etat.candidats.find(x => x.id===etat.choix[i]);
+    const c = etat.candidats.find(x => x.id===choix[i]);
     return h("div",{class:"case"+(c?" pleine":"")}, c && h("img",{src:c.photo_url,alt:""}), h("span",{},MEDAILLES[i]));
   });
   b.replaceChildren(h("div",{class:"cases"},cases),
-    h("button",{class:"btn", disabled:etat.choix.length<3, onclick:valider}, etat.choix.length<3 ? `Encore ${3-etat.choix.length}` : "Valider mon vote"));
+    h("button",{class:"btn", disabled:choix.length<3, onclick:valider}, choix.length<3 ? `Encore ${3-choix.length}` : (etat.juge ? "Valider mon vote de juré" : "Valider mon vote")));
 }
 function valider(){
-  if (etat.profil) envoyerVote(); else ouvrirProfil();
+  if (etat.juge) envoyerVoteJuge(); else if (etat.profil) envoyerVote(); else ouvrirProfil();
+}
+function boite(titre, contenu, surEnvoi){
+  const fermer = () => b.remove();
+  const b = h("div",{id:"profil"}, h("form",{class:"panneau", onsubmit:e => { e.preventDefault(); surEnvoi(fermer, e.target.querySelector("button[type=submit]")); }}, h("h2",{},titre), contenu(fermer)));
+  document.body.append(b);
+  return b;
 }
 function ouvrirProfil(){
   const p = etat.profil || {};
   const prenom = h("input",{type:"text", maxlength:"40", required:true, autocomplete:"given-name", value:p.prenom||""});
   const nom = h("input",{type:"text", maxlength:"40", required:true, autocomplete:"family-name", value:p.nom||""});
   const email = h("input",{type:"email", maxlength:"120", required:true, autocomplete:"email", value:p.email||""});
-  const fermer = () => boite.remove();
-  const boite = h("div",{id:"profil"}, h("form",{class:"panneau", onsubmit:e => {
-      e.preventDefault();
-      etat.profil = { prenom:prenom.value.trim(), nom:nom.value.trim(), email:email.value.trim() };
-      memo.ecrire("hanouka_profil", etat.profil);
-      fermer(); envoyerVote();
-    }},
-    h("h2",{},"👤 Mon profil de participant"),
+  boite("👤 Mon profil de participant", fermer => [
     h("p",{class:"aide"},"Un dernier pas avant de valider ton vote."),
     h("label",{},"Prénom"), prenom, h("label",{},"Nom"), nom, h("label",{},"E-mail"), email,
-    h("p",{class:"mention"},"Un seul vote par adresse e-mail. Ton nom et ton e-mail ne sont visibles que par la direction de l'école, qui s'en sert pour vérifier les votes."),
-    h("div",{class:"rangee"},
-      h("button",{class:"btn", type:"submit"},"Valider mon vote"),
-      h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))));
-  document.body.append(boite); prenom.focus();
+    h("p",{class:"mention"},"Une seule adresse e-mail pour les deux concours, et un seul vote par concours. Ton nom et ton e-mail ne sont visibles que par la direction de l'école, qui s'en sert pour vérifier les votes."),
+    h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Valider mon vote"), h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))
+  ], fermer => {
+    etat.profil = { prenom:prenom.value.trim(), nom:nom.value.trim(), email:email.value.trim() };
+    memo.ecrire("hanouka_profil", etat.profil);
+    fermer(); envoyerVote();
+  });
+  prenom.focus();
 }
 async function envoyerVote(){
+  const k = etat.concours;
   try {
-    await api.voter(etat.choix, etat.profil);
-    etat.aVote = [...etat.choix]; if (!DEMO) memo.ecrire("hanouka_vote_t"+etat.tour, etat.aVote);
-    etat.choix = [];
+    await api.voter(k, etat.choix[k], etat.profil);
+    memo.ecrire(`hanouka_vote_t${etat.tour}_${k}`, [...etat.choix[k]]); etat.choix[k] = [];
     confettis(); toast("Merci " + etat.profil.prenom + " ! Ton vote compte 🎉");
     await rafraichir(true);
   } catch (err) {
     console.error(err);
-    if (err.message === "DEJA_VOTE"){ toast("Cette adresse e-mail (ou cet appareil) a déjà voté."); etat.profil = null; }
+    if (err.message === "DEJA_VOTE"){ toast("Cette adresse e-mail (ou cet appareil) a déjà voté dans ce concours."); etat.profil = null; }
     else toast("Le vote n'a pas pu être enregistré. Réessaie.");
   }
+}
+function ouvrirJuge(){
+  const code = h("input",{type:"text", maxlength:"12", required:true, autocomplete:"off", autocapitalize:"characters", placeholder:"Code à 6 caractères"});
+  boite("⚖️ Espace jury", fermer => [
+    h("p",{class:"aide"},"Saisis le code personnel que la direction t'a remis."), h("label",{},"Code juré"), code,
+    h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Entrer"), h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))
+  ], async (fermer, bouton) => {
+    bouton.disabled = true;
+    try {
+      const j = await api.verifierJuge(code.value);
+      if (!j){ bouton.disabled = false; return toast("Code inconnu. Vérifie auprès de la direction."); }
+      etat.juge = j; seance.ecrire("hanouka_juge", j); fermer(); toast("Bienvenue " + j.nom + " ⚖️"); afficher();
+    } catch (e) { console.error(e); bouton.disabled = false; toast("Vérification impossible. Réessaie."); }
+  });
+  code.focus();
+}
+async function envoyerVoteJuge(){
+  const k = etat.concours;
+  try {
+    await api.voterJuge(etat.juge.code, k, etat.choix[k]);
+    etat.juge.deja.push(k); seance.ecrire("hanouka_juge", etat.juge); etat.choix[k] = [];
+    confettis(); toast("Vote du jury enregistré, merci " + etat.juge.nom + " !");
+    await rafraichir(true);
+  } catch (err) {
+    console.error(err);
+    const m = { DEJA_VOTE:"Tu as déjà voté dans ce concours.", CODE_INVALIDE:"Ton code juré n'est plus valable.", VOTES_CLOS:"Les votes sont clos." }[err.message];
+    if (err.message === "DEJA_VOTE"){ etat.juge.deja.push(k); afficher(); }
+    toast(m || "Le vote n'a pas pu être enregistré. Réessaie.");
+  }
+}
+
+function vueClassement(){
+  const { lignes:t, mixte } = tries();
+  const puces = h("div",{class:"segments petits", "aria-label":"Type de vote"}, FILTRES.map(([k,l]) =>
+    h("button",{class:etat.filtre===k ? "actif" : "", onclick:() => { etat.filtre = k; afficher(); }}, l)));
+  const ni = nbVotes("internet"), nj = nbVotes("jury");
+  const resume = `${ni} vote${ni>1?"s":""} internet · ${nj} vote${nj>1?"s":""} du jury`;
+  const regle = etat.filtre!=="total" ? "1re place = 3 pts, 2e = 2 pts, 3e = 1 pt"
+    : mixte ? `Total = ${100-etat.poids} % vote internet + ${etat.poids} % vote du jury`
+    : "Total = part des points obtenus (un seul type de vote pour l'instant)";
+  const tete = [selecteur(), puces, h("p",{class:"aide"}, resume, h("br"), regle)];
+  if (!t.length) return [...tete, h("p",{class:"vide"},h("span",{class:"gros"},"🏆"),"Pas encore de participants dans ce concours.")];
+  if (!t[0].valeur) return [...tete, h("p",{class:"vide"},h("span",{class:"gros"},"🗳️"), etat.filtre==="jury" ? "Le jury n'a pas encore voté." : "Aucun vote pour l'instant. Sois le premier à voter !")];
+  const marche = (c,i) => c && h("div",{class:"marche p"+(i+1)},
+    h("img",{src:c.photo_url, alt:anonyme(c), onclick:() => zoom(c)}),
+    h("div",{class:"socle"}, h("div",{class:"rang"},MEDAILLES[i]), h("div",{class:"nom"},anonyme(c)), h("div",{class:"pts"},c.texte)));
+  const ligne = (c,i) => h("div",{class:"ligne"},
+    h("div",{class:"r"},i+1), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
+    h("div",{class:"qui"}, h("b",{},anonyme(c)), c.titre && h("small",{},c.titre)), h("div",{class:"pts"},c.texte));
+  const out = [...tete, h("div",{class:"podium"}, marche(t[1],1)||h("div"), marche(t[0],0), marche(t[2],2)||h("div"))];
+  if (t.length>3) out.push(h("h2",{},"🌟 Top 10"), h("div",{class:"liste"}, t.slice(3,10).map((c,i) => ligne(c,i+3))));
+  if (t.length>10) out.push(h("h2",{},"Tous les autres participants"), h("div",{class:"liste"}, t.slice(10).map((c,i) => ligne(c,i+10))));
+  return out;
 }
 
 function vueSponsor(){
@@ -503,14 +570,16 @@ function vueSponsor(){
       h("a",{class:"btn", href:S.ALLIANCE_PRO.SITE, target:"_blank", rel:"noopener"},"Rejoindre Alliance Pro →"))];
 }
 
-/* ---------- Exports de la liste des votes (admin) ---------- */
+/* ---------- Liste des votes (admin) ---------- */
 function charger(src){
   return new Promise((ok,ko) => { const sc = h("script",{src}); sc.onload = ok; sc.onerror = () => ko(new Error("bibliothèque indisponible")); document.head.append(sc); });
 }
+const typeVote = v => v.type==="jury" ? "Jury" : "Internet";
 async function lignesVotes(){
   const votes = await api.listeVotes();
   const nomDe = id => { const c = etat.candidats.find(x => x.id===id); return c ? `N° ${c.numero}` + (c.prenom ? ` - ${c.prenom}` : "") + (c.classe ? ` (${c.classe})` : "") : "(supprimée)"; };
-  return votes.map(v => ({ "Date":new Date(v.created_at).toLocaleString("fr-FR"), "Prénom":v.prenom||"", "Nom":v.nom||"", "E-mail":v.email||"",
+  return votes.map(v => ({ "Date":new Date(v.created_at).toLocaleString("fr-FR"), "Concours":nomConcours(v.concours), "Type de vote":typeVote(v),
+    "Prénom":v.prenom||"", "Nom":v.type==="jury" ? "" : (v.nom||""), "E-mail":v.type==="jury" ? "" : (v.email||""),
     "1re place":nomDe(v.premier), "2e place":nomDe(v.deuxieme), "3e place":nomDe(v.troisieme) }));
 }
 async function afficherVotes(zone){
@@ -519,9 +588,10 @@ async function afficherVotes(zone){
   const num = id => { const c = etat.candidats.find(x => x.id===id); return c ? "n° "+c.numero : "?"; };
   if (!votes.length) return zone.replaceChildren(h("p",{class:"aide"},"Aucun vote pour l'instant."));
   zone.replaceChildren(h("div",{class:"liste"}, votes.map(v => h("div",{class:"ligne"},
-    h("div",{class:"qui"}, h("b",{},`${v.prenom||""} ${v.nom||""}`), h("small",{},`${v.email||""} · 🥇 ${num(v.premier)} 🥈 ${num(v.deuxieme)} 🥉 ${num(v.troisieme)}`)),
+    h("div",{class:"qui"}, h("b",{}, v.type==="jury" ? "⚖️ " + (v.prenom||"Juré") : `${v.prenom||""} ${v.nom||""}`),
+      h("small",{}, `${nomConcours(v.concours)} · ${typeVote(v)}` + (v.type==="jury" ? "" : ` · ${v.email||""}`), h("br"), `🥇 ${num(v.premier)} 🥈 ${num(v.deuxieme)} 🥉 ${num(v.troisieme)}`)),
     h("button",{class:"btn danger", "aria-label":"Supprimer ce vote", onclick:async () => {
-      if (!confirm(`Supprimer le vote de ${v.prenom||""} ${v.nom||""} (${v.email||""}) ? C'est définitif.`)) return;
+      if (!confirm(`Supprimer le vote de ${v.prenom||""} ${v.type==="jury" ? "(jury)" : (v.nom||"")} dans le concours ${nomConcours(v.concours).toLowerCase()} ? C'est définitif.`)) return;
       try { await api.supprimerVote(v); toast("Vote supprimé"); await rafraichir(true); const z = $("#zoneVotes"); if (z) await afficherVotes(z); }
       catch (e) { console.error(e); toast("Suppression impossible : "+(e.message||"erreur")); }
     }},"🗑️")))));
@@ -531,7 +601,7 @@ async function exporterExcel(){
   if (!lignes.length) return toast("Aucun vote à exporter.");
   if (!window.XLSX) await charger("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
   const feuille = XLSX.utils.json_to_sheet(lignes);
-  feuille["!cols"] = [{wch:18},{wch:16},{wch:18},{wch:30},{wch:26},{wch:26},{wch:26}];
+  feuille["!cols"] = [{wch:18},{wch:12},{wch:12},{wch:16},{wch:18},{wch:30},{wch:26},{wch:26},{wch:26}];
   const classeur = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(classeur, feuille, "Votes");
   XLSX.writeFile(classeur, "votes-concours-hanoukiot.xlsx");
 }
@@ -544,54 +614,33 @@ async function exporterPdf(){
   doc.setFontSize(15); doc.text("Concours de Hanoukiot - Liste des votes", 14, 15);
   doc.setFontSize(10); doc.text(`${lignes.length} vote(s) - édité le ${new Date().toLocaleString("fr-FR")}`, 14, 22);
   const colonnes = Object.keys(lignes[0]);
-  doc.autoTable({ head:[colonnes], body:lignes.map(l => colonnes.map(c => l[c])), startY:27, styles:{ fontSize:8 }, headStyles:{ fillColor:[27,42,107] } });
+  doc.autoTable({ head:[colonnes], body:lignes.map(l => colonnes.map(c => l[c])), startY:27, styles:{ fontSize:7 }, headStyles:{ fillColor:[27,42,107] } });
   doc.save("votes-concours-hanoukiot.pdf");
 }
 
-function vueClassement(){
-  const t = tries();
-  if (!t.length) return [h("p",{class:"vide"},h("span",{class:"gros"},"🏆"),"Pas encore de participants.")];
-  if (!t[0].points) return [h("p",{class:"vide"},h("span",{class:"gros"},"🗳️"),"Aucun vote pour l'instant. Sois le premier à voter !")];
-  const marche = (c,i) => c && h("div",{class:"marche p"+(i+1)},
-    h("img",{src:c.photo_url, alt:anonyme(c), onclick:() => zoom(c)}),
-    h("div",{class:"socle"}, h("div",{class:"rang"},MEDAILLES[i]), h("div",{class:"nom"},anonyme(c)), h("div",{class:"pts"},c.points+" pts")));
-  const ligne = (c,i) => h("div",{class:"ligne"},
-    h("div",{class:"r"},i+1), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
-    h("div",{class:"qui"}, h("b",{},anonyme(c)), c.titre && h("small",{},c.titre)), h("div",{class:"pts"},c.points+" pts"));
-  const out = [
-    h("p",{class:"aide"},`${etat.votants} vote${etat.votants>1?"s":""} · 1re place = 3 pts, 2e = 2 pts, 3e = 1 pt`),
-    h("div",{class:"podium"}, marche(t[1],1)||h("div"), marche(t[0],0), marche(t[2],2)||h("div"))
-  ];
-  if (t.length>3) out.push(h("h2",{},"🌟 Top 10"), h("div",{class:"liste"}, t.slice(3,10).map((c,i) => ligne(c,i+3))));
-  if (t.length>10) out.push(h("h2",{},"Tous les autres participants"), h("div",{class:"liste"}, t.slice(10).map((c,i) => ligne(c,i+10))));
-  return out;
-}
-
+/* ---------- Espace direction ---------- */
 function modifierFiche(c){
   const prenom = h("input",{type:"text", maxlength:"30", placeholder:"(facultatif)", value:c.prenom||""});
   const classe = h("input",{type:"text", maxlength:"20", placeholder:"(facultatif)", value:c.classe||""});
   const titre = h("input",{type:"text", maxlength:"60", value:c.titre||""});
+  const concours = champConcours(c.concours);
   const apercu = h("img",{class:"apercu", alt:"", src:c.photo_url});
   const fichier = h("input",{type:"file", accept:"image/*", hidden:true, onchange:() => { const f = fichier.files[0]; if (f) apercu.src = URL.createObjectURL(f); }});
-  const fermer = () => boite.remove();
-  const boite = h("div",{id:"profil"}, h("form",{class:"panneau", onsubmit:async e => {
-      e.preventDefault();
-      const bouton = e.target.querySelector("button[type=submit]"); bouton.disabled = true; bouton.textContent = "Envoi…";
-      try {
-        const blob = fichier.files[0] ? await compresser(fichier.files[0]) : null;
-        await api.modifier(c, { prenom:prenom.value.trim(), classe:classe.value.trim(), titre:titre.value.trim()||null }, blob);
-        fermer(); toast("Fiche modifiée"); await rafraichir(true);
-      } catch (err) { console.error(err); toast("Modification impossible : " + (err.message||"erreur")); bouton.disabled = false; bouton.textContent = "Enregistrer"; }
-    }},
-    h("h2",{},"✏️ Hanoukia n° "+c.numero),
+  boite("✏️ " + anonyme(c), fermer => [
     apercu, fichier,
     h("div",{class:"rangee"}, h("button",{class:"btn sec", type:"button", onclick:() => fichier.click()},"🖼️ Changer la photo")),
+    h("label",{},"Concours"), concours,
     h("label",{},"Prénom de l'enfant"), prenom, h("label",{},"Classe"), classe, h("label",{},"Nom de l'œuvre"), titre,
-    h("p",{class:"mention"},"Les votes déjà reçus par cette Hanoukia sont conservés."),
-    h("div",{class:"rangee"},
-      h("button",{class:"btn", type:"submit"},"Enregistrer"),
-      h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))));
-  document.body.append(boite);
+    h("p",{class:"mention"},"Changer de concours donne un nouveau numéro à la Hanoukia. À éviter une fois les votes commencés."),
+    h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Enregistrer"), h("button",{class:"btn sec", type:"button", onclick:fermer},"Annuler"))
+  ], async (fermer, bouton) => {
+    bouton.disabled = true; bouton.textContent = "Envoi…";
+    try {
+      const blob = fichier.files[0] ? await compresser(fichier.files[0]) : null;
+      await api.modifier(c, { prenom:prenom.value.trim(), classe:classe.value.trim(), titre:titre.value.trim()||null, concours:concours.value }, blob);
+      fermer(); toast("Fiche modifiée"); await rafraichir(true);
+    } catch (err) { console.error(err); toast("Modification impossible : " + (err.message||"erreur")); bouton.disabled = false; bouton.textContent = "Enregistrer"; }
+  });
 }
 function vueAdmin(){
   if (!etat.admin){
@@ -603,10 +652,14 @@ function vueAdmin(){
         catch (err) { toast(err.message || "Connexion impossible."); }
       }},
       h("h2",{},"🔐 Espace direction"),
-      DEMO && h("p",{class:"aide"},"Mode démo : clique simplement sur « Se connecter »."),
       h("label",{},"E-mail"), email, h("label",{},"Mot de passe"), mdp,
       h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Se connecter")))];
   }
+  const action = async (fn, ok) => { try { await fn(); if (ok) toast(ok); await rafraichir(true); } catch (e) { console.error(e); toast("Action refusée : " + (e.message||"erreur")); } };
+  const erreur = quoi => e => { console.error(e); toast(quoi + " : " + (e.message||"erreur")); };
+
+  /* Ajout rapide */
+  const concours = champConcours(etat.dernierConcours);
   const prenom = h("input",{type:"text", maxlength:"30", placeholder:"(facultatif)"});
   const classe = h("input",{type:"text", maxlength:"20", placeholder:"(facultatif) CE1 A", value:etat.derniereClasse||""});
   const titre = h("input",{type:"text", maxlength:"60", placeholder:"(facultatif)"});
@@ -615,62 +668,87 @@ function vueAdmin(){
     const f = fichier.files[0]; apercu.hidden = !f; if (f) apercu.src = URL.createObjectURL(f);
   }});
   const choisir = camera => { if (camera) fichier.setAttribute("capture","environment"); else fichier.removeAttribute("capture"); fichier.click(); };
-  const action = async (fn, ok) => { try { await fn(); if (ok) toast(ok); await rafraichir(true); } catch (e) { console.error(e); toast("Action refusée : " + (e.message||"erreur")); } };
+  const ajout = h("form",{class:"panneau", onsubmit:async e => {
+      e.preventDefault();
+      if (!fichier.files[0]) return toast("Ajoute d'abord la photo de la Hanoukia.");
+      const bouton = e.target.querySelector("button[type=submit]"); bouton.disabled = true; bouton.textContent = "Envoi…";
+      try {
+        const blob = await compresser(fichier.files[0]);
+        etat.derniereClasse = classe.value.trim(); etat.dernierConcours = concours.value;
+        await api.ajouter({ prenom:prenom.value.trim(), classe:etat.derniereClasse, titre:titre.value.trim()||null, concours:concours.value }, blob);
+        toast("Hanoukia ajoutée 🕎 À la suivante !"); await rafraichir(true); scrollTo({ top:0 });
+      } catch (err) { console.error(err); toast("Ajout impossible : " + (err.message||"erreur")); bouton.disabled = false; bouton.textContent = "Enregistrer et suivante"; }
+    }},
+    h("h2",{},"➕ Ajout rapide d'une Hanoukia"),
+    h("label",{style:"margin-top:0"},"Concours (gardé pour la suivante)"), concours,
+    h("div",{class:"rangee"},
+      h("button",{class:"btn", type:"button", onclick:() => choisir(true)},"📷 Prendre la photo"),
+      h("button",{class:"btn sec", type:"button", onclick:() => choisir(false)},"🖼️ Galerie")),
+    fichier, apercu,
+    h("p",{class:"aide", style:"margin:10px 0 0"},"Seule la photo est obligatoire : le reste peut être complété plus tard avec le crayon."),
+    h("label",{},"Prénom de l'enfant"), prenom, h("label",{},"Classe (gardée pour la suivante)"), classe,
+    h("label",{},"Nom de l'œuvre"), titre,
+    h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Enregistrer et suivante")));
+
+  /* Fin des votes */
   const pad = n => String(n).padStart(2,"0");
   const local = iso => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-  const champFin = h("input",{type:"datetime-local", value:etat.fin ? local(etat.fin) : "", style:"width:100%;padding:12px;border-radius:12px;border:1px solid var(--bord);background:#0b143799;color-scheme:dark"});
+  const champFin = h("input",{type:"datetime-local", value:etat.fin ? local(etat.fin) : ""});
+  const nb = (k, type) => Number((etat.comptes.find(x => x.concours===k && x.type===type)||{}).n || 0);
+
+  /* Jury */
+  const nomJuge = h("input",{type:"text", maxlength:"40", placeholder:"Nom du juré"});
+  const poids = h("input",{type:"range", min:"0", max:"100", step:"5", value:String(etat.poids), style:"width:100%"});
+  const lecturePoids = h("b",{}, `Jury ${etat.poids} % · Internet ${100-etat.poids} %`);
+  poids.addEventListener("input", () => { lecturePoids.textContent = `Jury ${poids.value} % · Internet ${100-poids.value} %`; });
+
   return [
-    h("form",{class:"panneau", onsubmit:async e => {
-        e.preventDefault();
-        if (!fichier.files[0]) return toast("Ajoute d'abord la photo de la Hanoukia.");
-        const bouton = e.target.querySelector("button[type=submit]"); bouton.disabled = true; bouton.textContent = "Envoi…";
-        try {
-          const blob = await compresser(fichier.files[0]);
-          etat.derniereClasse = classe.value.trim();
-          await api.ajouter({ prenom:prenom.value.trim(), classe:etat.derniereClasse, titre:titre.value.trim()||null }, blob);
-          toast("Hanoukia ajoutée 🕎 À la suivante !"); await rafraichir(true); scrollTo({ top:0 });
-        } catch (err) { console.error(err); toast("Ajout impossible : " + (err.message||"erreur")); bouton.disabled = false; bouton.textContent = "Enregistrer et suivante"; }
-      }},
-      h("h2",{},"➕ Ajout rapide d'une Hanoukia"),
-      h("div",{class:"rangee", style:"margin-top:0"},
-        h("button",{class:"btn", type:"button", onclick:() => choisir(true)},"📷 Prendre la photo"),
-        h("button",{class:"btn sec", type:"button", onclick:() => choisir(false)},"🖼️ Galerie")),
-      fichier, apercu,
-      h("p",{class:"aide", style:"margin:10px 0 0"},"Seule la photo est obligatoire : le reste peut être complété plus tard avec le crayon."),
-      h("label",{},"Prénom de l'enfant"), prenom, h("label",{},"Classe (gardée pour la suivante)"), classe,
-      h("label",{},"Nom de l'œuvre"), titre,
-      h("div",{class:"rangee"}, h("button",{class:"btn", type:"submit"},"Enregistrer et suivante"))),
+    ajout,
     h("div",{class:"panneau"},
-      h("h2",{},"⏳ Fin des votes"),
+      h("div",{class:"stats"}, CONCOURS.map(([k]) => h("div",{class:"stat"},
+        h("b",{},etat.candidats.filter(c => c.concours===k).length), nomConcours(k), h("br"),
+        h("small",{},`${nb(k,"internet")} votes internet · ${nb(k,"jury")} jury`)))),
+      h("div",{class:"rangee"},
+        h("button",{class:"btn", onclick:() => action(() => api.regler({ votes_ouverts:!etat.ouvertBrut }), etat.ouvertBrut ? "Votes fermés" : "Votes ouverts")}, etat.ouvertBrut ? "Fermer les votes" : "Ouvrir les votes"),
+        h("button",{class:"btn sec", onclick:() => action(() => api.regler({ sponsor_visible:!etat.sponsor }), etat.sponsor ? "Rubrique sponsor masquée" : "Rubrique sponsor visible")}, etat.sponsor ? "Masquer le sponsor" : "Afficher le sponsor"),
+        h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; await rafraichir(true); }},"Se déconnecter"))),
+    h("div",{class:"panneau"},
+      h("h2",{},"⏳ Fin des votes (commune aux deux concours)"),
       h("p",{class:"aide"}, etat.fin ? "Fin programmée le " + new Date(etat.fin).toLocaleString("fr-FR",{dateStyle:"full", timeStyle:"short"}) + ". Les votes se ferment tout seuls à cette heure." : "Aucune date de fin : pas de compte à rebours affiché."),
       champFin,
       h("div",{class:"rangee"},
-        h("button",{class:"btn", onclick:() => { if (!champFin.value) return toast("Choisis une date et une heure."); const d = new Date(champFin.value); if (d <= new Date()) return toast("Cette date est déjà passée."); action(() => api.fixerFin(d.toISOString()), "Date de fin enregistrée"); }},"Enregistrer"),
-        etat.fin && h("button",{class:"btn sec", onclick:() => action(() => api.fixerFin(null), "Date de fin retirée")},"Retirer la date"))),
+        h("button",{class:"btn", onclick:() => { if (!champFin.value) return toast("Choisis une date et une heure."); const d = new Date(champFin.value); if (d <= new Date()) return toast("Cette date est déjà passée."); action(() => api.regler({ fin_votes:d.toISOString() }), "Date de fin enregistrée"); }},"Enregistrer"),
+        etat.fin && h("button",{class:"btn sec", onclick:() => action(() => api.regler({ fin_votes:null }), "Date de fin retirée")},"Retirer la date"))),
     h("div",{class:"panneau"},
-      h("div",{class:"stats"},
-        h("div",{class:"stat"},h("b",{},etat.candidats.length),"Hanoukiot"),
-        h("div",{class:"stat"},h("b",{},etat.votants),"votes")),
-      h("div",{class:"rangee"},
-        h("button",{class:"btn", onclick:() => action(() => api.ouvrir(!etat.ouvertBrut), etat.ouvertBrut ? "Votes fermés" : "Votes ouverts")}, etat.ouvertBrut ? "Fermer les votes" : "Ouvrir les votes"),
-        h("button",{class:"btn sec", onclick:() => action(() => api.montrerSponsor(!etat.sponsor), etat.sponsor ? "Rubrique sponsor masquée" : "Rubrique sponsor visible")}, etat.sponsor ? "Masquer le sponsor" : "Afficher le sponsor"),
-        h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; await rafraichir(true); }},"Se déconnecter"))),
+      h("h2",{},"⚖️ Jury interne"),
+      h("p",{class:"aide"},"Chaque juré reçoit un code personnel. Sur le site, il touche « Je suis membre du jury », saisit son code et vote une fois par concours."),
+      h("div",{class:"liste"}, etat.juges.length ? etat.juges.map(j => h("div",{class:"ligne"},
+        h("div",{class:"qui"}, h("b",{},j.nom), h("small",{},"A voté : " + (j.deja.length ? j.deja.map(nomConcours).join(" et ") : "pas encore"))),
+        h("code",{class:"code"},j.code),
+        h("button",{class:"btn danger", "aria-label":"Retirer ce juré", onclick:() => confirm(`Retirer ${j.nom} du jury ? Ses votes seront supprimés aussi.`) && action(() => api.supprimerJuge(j), "Juré retiré")},"🗑️")))
+        : h("p",{class:"aide"},"Aucun juré pour l'instant.")),
+      h("label",{},"Ajouter un juré"), nomJuge,
+      h("div",{class:"rangee"}, h("button",{class:"btn", onclick:() => { const n = nomJuge.value.trim(); if (!n) return toast("Indique le nom du juré."); action(() => api.ajouterJuge(n), "Juré ajouté : note son code"); }},"Créer son code")),
+      h("label",{},"Poids du jury dans le classement total"), poids, h("p",{class:"aide", style:"margin:6px 0 0"}, lecturePoids),
+      h("div",{class:"rangee"}, h("button",{class:"btn sec", onclick:() => action(() => api.regler({ poids_jury:Number(poids.value) }), "Pondération enregistrée")},"Enregistrer la pondération"))),
     h("div",{class:"panneau"},
       h("h2",{},"📋 Participants"),
       h("p",{class:"aide"},"Les prénoms et classes ne sont visibles qu'ici : le public ne voit que « Hanoukia n° … »."),
-      h("div",{class:"liste"}, etat.candidats.length ? etat.candidats.map(c => h("div",{class:"ligne"},
-        h("div",{class:"r"},c.numero), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
-        h("div",{class:"qui"}, h("b",{},c.prenom || "(prénom à compléter)"), h("small",{},[c.classe, c.titre].filter(Boolean).join(" · ") || "fiche à compléter")),
-        h("button",{class:"btn sec", "aria-label":"Modifier", onclick:() => modifierFiche(c)},"✏️"),
-        h("button",{class:"btn danger", onclick:() => confirm(`Supprimer la Hanoukia n° ${c.numero}${c.prenom ? " de "+c.prenom : ""} ? Les votes qui la citent seront supprimés aussi.`) && action(() => api.supprimer(c), "Supprimée")},"🗑️")))
-        : h("p",{class:"aide"},"Aucun participant pour l'instant."))),
+      CONCOURS.map(([k]) => { const l = etat.candidats.filter(c => c.concours===k); return [
+        h("h2",{style:"font-size:1rem;margin:14px 0 8px"}, "Concours " + nomConcours(k).toLowerCase() + " (" + l.length + ")"),
+        h("div",{class:"liste"}, l.length ? l.map(c => h("div",{class:"ligne"},
+          h("div",{class:"r"},c.numero), h("img",{src:c.photo_url, alt:"", loading:"lazy", onclick:() => zoom(c)}),
+          h("div",{class:"qui"}, h("b",{},c.prenom || "(prénom à compléter)"), h("small",{},[c.classe, c.titre].filter(Boolean).join(" · ") || "fiche à compléter")),
+          h("button",{class:"btn sec", "aria-label":"Modifier", onclick:() => modifierFiche(c)},"✏️"),
+          h("button",{class:"btn danger", "aria-label":"Supprimer", onclick:() => confirm(`Supprimer la Hanoukia n° ${c.numero}${c.prenom ? " de "+c.prenom : ""} (${nomConcours(k).toLowerCase()}) ? Les votes qui la citent seront supprimés aussi.`) && action(() => api.supprimer(c), "Supprimée")},"🗑️")))
+          : h("p",{class:"aide"},"Aucun participant pour l'instant."))]; })),
     h("div",{class:"panneau"},
       h("h2",{},"🗳️ Liste des votes"),
-      h("p",{class:"aide"}, APPLI ? "Prénom, nom, e-mail et classement de chaque votant. Les exports Excel et PDF se font depuis le site, dans un navigateur." : "Prénom, nom, e-mail et classement de chaque votant."),
+      h("p",{class:"aide"}, "Votes internet et votes du jury des deux concours." + (APPLI ? " Les exports Excel et PDF se font depuis le site, dans un navigateur." : "")),
       h("div",{class:"rangee"},
-        !APPLI && h("button",{class:"btn", onclick:() => exporterExcel().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📊 Excel"),
-        !APPLI && h("button",{class:"btn", onclick:() => exporterPdf().catch(e => { console.error(e); toast("Export impossible : "+(e.message||"erreur")); })},"📄 PDF"),
-        h("button",{class:"btn sec", onclick:() => afficherVotes($("#zoneVotes")).catch(e => { console.error(e); toast("Liste indisponible : "+(e.message||"erreur")); })},"👁️ Voir et gérer")),
+        !APPLI && h("button",{class:"btn", onclick:() => exporterExcel().catch(erreur("Export impossible"))},"📊 Excel"),
+        !APPLI && h("button",{class:"btn", onclick:() => exporterPdf().catch(erreur("Export impossible"))},"📄 PDF"),
+        h("button",{class:"btn sec", onclick:() => afficherVotes($("#zoneVotes")).catch(erreur("Liste indisponible"))},"👁️ Voir et gérer")),
       h("div",{id:"zoneVotes", style:"margin-top:12px"})),
     h("div",{class:"panneau"},
       h("h2",{},"⚠️ Zone sensible"),
@@ -678,7 +756,7 @@ function vueAdmin(){
         const code = prompt("Code de remise à zéro :");
         if (code === null) return;
         if (code.trim() !== CONFIG.CODE_RAZ) return toast("Code incorrect.");
-        if (confirm("Effacer TOUS les votes ? C'est définitif.")) action(() => api.remiseAZero(), "Votes remis à zéro");
+        if (confirm("Effacer TOUS les votes des deux concours, jury compris ? C'est définitif.")) action(() => api.remiseAZero(), "Votes remis à zéro");
       }},"Remettre les votes à zéro"))
   ];
 }
@@ -737,13 +815,10 @@ document.querySelector("nav").addEventListener("click", e => {
   $("#ecole").textContent = CONFIG.ECOLE; $("#titre").textContent = CONFIG.TITRE; document.title = CONFIG.TITRE;
   hanoukia();
   const lien = $("#lienSponsor"); lien.textContent = CONFIG.SPONSOR.NOM; lien.href = CONFIG.SPONSOR.SITE;
-  if (DEMO){ $("#demo").hidden = false; api = apiDemo(); etat.aVote = null; }
-  else {
-    await new Promise((ok,ko) => { const s = h("script",{src:"https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"}); s.onload = ok; s.onerror = ko; document.head.append(s); })
-      .catch(() => toast("Connexion au serveur impossible."));
-    api = apiSupabase(supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY));
-    etat.admin = await api.estAdmin().catch(() => false);
-  }
+  await new Promise((ok,ko) => { const s = h("script",{src:"https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"}); s.onload = ok; s.onerror = ko; document.head.append(s); })
+    .catch(() => toast("Connexion au serveur impossible."));
+  api = apiSupabase(supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY));
+  etat.admin = await api.estAdmin().catch(() => false);
   await rafraichir(true);
   setInterval(() => { if (etat.onglet!=="admin" && !document.hidden) rafraichir(false); }, 20000);
 })();
