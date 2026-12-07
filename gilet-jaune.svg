@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Gilet jaune">
+  <path d="M82 28c6 22 22 34 38 34s32-12 38-34l34 14c8 4 12 10 12 18v40l-24-8v112c0 6-4 10-10 10H70c-6 0-10-4-10-10V92l-24 8V60c0-8 4-14 12-18z" fill="#ffd60a" stroke="#c99700" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M120 62v152" stroke="#c99700" stroke-width="5"/>
+  <rect x="60" y="126" width="120" height="16" fill="#d9dde3" stroke="#9aa3ad" stroke-width="2"/>
+  <rect x="60" y="166" width="120" height="16" fill="#d9dde3" stroke="#9aa3ad" stroke-width="2"/>
+  <path d="M82 28l-14 96M158 28l14 96" stroke="#d9dde3" stroke-width="12" stroke-linecap="round" opacity=".9"/>
+</svg>
