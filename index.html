@@ -440,10 +440,22 @@ function bandeauJuge(){
         h("button",{class:"lien", onclick:() => { etat.juge = null; seance.ecrire("hanouka_juge", null); afficher(); }},"Quitter le mode jury"))
     : null;
 }
+function bandeauProfil(){
+  if (etat.juge || !etat.profil) return null;
+  return h("p",{class:"aide", style:"margin:0 0 10px"}, "👤 " + etat.profil.prenom + " " + etat.profil.nom + " (" + etat.profil.email + ") · ",
+    h("button",{class:"lien", onclick:deconnecterProfil},"Se déconnecter"));
+}
+function deconnecterProfil(){
+  if (!confirm("Te déconnecter de ce profil ? Tes votes déjà envoyés restent comptés. Une autre personne pourra ensuite voter depuis cet appareil avec sa propre adresse e-mail.")) return;
+  etat.profil = null; memo.ecrire("hanouka_profil", null);
+  memo.ecrire("hanouka_votant", null);   // l'appareil repart à zéro : c'est l'adresse e-mail qui limite à un vote
+  for (const [k] of CONCOURS){ memo.ecrire(`hanouka_vote_t${etat.tour}_${k}`, null); etat.votes[k] = null; etat.choix[k] = []; }
+  toast("Profil déconnecté"); afficher();
+}
 function vueGalerie(){
   const liste = duConcours();
   const pied = !etat.juge && h("p",{class:"aide", style:"margin-top:22px"}, h("button",{class:"lien", onclick:ouvrirJuge},"⚖️ Je suis membre du jury"));
-  if (!liste.length) return [annonce(), bandeauJuge(), selecteur(),
+  if (!liste.length) return [annonce(), bandeauJuge(), bandeauProfil(), selecteur(),
     h("p",{class:"vide"},h("span",{class:"gros"},"🕯️"),"Les Hanoukiot du concours " + nomConcours(etat.concours).toLowerCase() + " arrivent bientôt…"), pied];
   const fait = dejaVote(), verrou = fait || !etat.ouvert;
   const choix = (!etat.juge && etat.votes[etat.concours]) || etat.choix[etat.concours];
@@ -452,7 +464,7 @@ function vueGalerie(){
     : liste.length < 3 ? "Il faut au moins 3 Hanoukiot dans ce concours pour pouvoir voter."
     : "Touche une Hanoukia pour la placer 1re, 2e puis 3e.";
   return [
-    annonce(), bandeauJuge(), selecteur(),
+    annonce(), bandeauJuge(), bandeauProfil(), selecteur(),
     h("p",{class:"aide"},aide),
     h("div",{class:"grille"}, liste.map(c => {
       const rang = choix.indexOf(c.id);
