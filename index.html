@@ -258,7 +258,7 @@ const etat = {
   concours: memo.lire("hanouka_concours")==="secondaire" ? "secondaire" : "primaire",
   filtre: "total",
   candidats:[], classement:[], comptes:[], juges:[], sponsors:[], cagnotte:0, demandes:[], projets:[],
-  ouvert:true, ouvertBrut:true, fin:null, tour:1, sponsor:true, poids:50,
+  ouvert:true, ouvertBrut:true, fin:null, tour:1, sponsor:true, activites:true, poids:50,
   choix:{ primaire:[], secondaire:[] }, votes:{ primaire:null, secondaire:null },
   profil: memo.lire("hanouka_profil"), juge: seance.lire("hanouka_juge"),
   admin:false, derniereClasse:"", dernierConcours:"primaire", empreinte:""
@@ -272,13 +272,13 @@ function apiSupabase(sb){
     async charger(){
       const [c,r,k,n] = await Promise.all([
         etat.admin ? sb.from("candidates").select("*").order("numero") : sb.rpc("candidats_publics"),
-        sb.from("reglages").select("votes_ouverts, tour, sponsor_visible, fin_votes, poids_jury").eq("id",1).maybeSingle(),
+        sb.from("reglages").select("*").eq("id",1).maybeSingle(),
         sb.rpc("classement"), sb.rpc("compte_votes")
       ]);
       const [sp,cg,pj] = await Promise.all([sb.rpc("sponsors_publics"), sb.rpc("cagnotte"), sb.from("projets").select("*").order("created_at")]);
       if (c.error) throw c.error;
       const g = r.data || {};
-      return { candidats:c.data||[], ouvert:g.votes_ouverts !== false, tour:g.tour||1, sponsor:g.sponsor_visible !== false,
+      return { candidats:c.data||[], ouvert:g.votes_ouverts !== false, tour:g.tour||1, sponsor:g.sponsor_visible !== false, activites:g.activites_visible !== false,
         fin:g.fin_votes||null, poids:g.poids_jury ?? 50, classement:k.data||[], comptes:n.data||[], sponsors:sp.data||[], cagnotte:Number(cg.data||0), projets:pj.data||[] };
     },
     async voter(concours, p, profil){
@@ -365,7 +365,7 @@ async function rafraichir(force){
     etat.empreinte = empreinte;
     const fini = !!d.fin && Date.now() >= new Date(d.fin).getTime();
     Object.assign(etat, { candidats:d.candidats, ouvertBrut:d.ouvert, ouvert:d.ouvert && !fini, fin:d.fin, tour:d.tour,
-      sponsor:d.sponsor, poids:d.poids, classement:d.classement, comptes:d.comptes, juges, sponsors:d.sponsors, cagnotte:d.cagnotte, projets:d.projets, demandes });
+      sponsor:d.sponsor, activites:d.activites, poids:d.poids, classement:d.classement, comptes:d.comptes, juges, sponsors:d.sponsors, cagnotte:d.cagnotte, projets:d.projets, demandes });
     for (const [k] of CONCOURS){
       const existe = id => etat.candidats.some(c => c.id===id && c.concours===k);
       etat.choix[k] = etat.choix[k].filter(existe);
@@ -401,7 +401,9 @@ function afficher(){
   p.textContent = etat.ouvert ? "Votes ouverts" : "Votes clos";
   p.classList.toggle("clos", !etat.ouvert);
   if (etat.onglet==="sponsor" && !etat.sponsor) etat.onglet = "galerie";
+  if (etat.onglet==="activites" && !etat.activites) etat.onglet = "galerie";
   $("nav [data-onglet=sponsor]").hidden = !etat.sponsor; $("footer").hidden = !etat.sponsor;
+  $("nav [data-onglet=activites]").hidden = !etat.activites;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("actif", b.dataset.onglet===etat.onglet));
   const vue = { galerie:vueGalerie, classement:vueClassement, sponsor:vueSponsor, activites:vueActivites, admin:vueAdmin }[etat.onglet];
   $("#app").replaceChildren(...vue().flat(Infinity).filter(Boolean));
@@ -799,8 +801,10 @@ function vueAdmin(){
         h("small",{},`${nb(k,"internet")} votes internet · ${nb(k,"jury")} jury`)))),
       h("div",{class:"rangee"},
         h("button",{class:"btn", onclick:() => action(() => api.regler({ votes_ouverts:!etat.ouvertBrut }), etat.ouvertBrut ? "Votes fermés" : "Votes ouverts")}, etat.ouvertBrut ? "Fermer les votes" : "Ouvrir les votes"),
-        h("button",{class:"btn sec", onclick:() => action(() => api.regler({ sponsor_visible:!etat.sponsor }), etat.sponsor ? "Rubrique sponsor masquée" : "Rubrique sponsor visible")}, etat.sponsor ? "Masquer le sponsor" : "Afficher le sponsor"),
-        h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; await rafraichir(true); }},"Se déconnecter"))),
+        h("button",{class:"btn sec", onclick:() => action(() => api.regler({ sponsor_visible:!etat.sponsor }), etat.sponsor ? "Onglet Sponsors masqué" : "Onglet Sponsors visible")}, etat.sponsor ? "👁️ Sponsors : visible" : "🚫 Sponsors : masqué"),
+        h("button",{class:"btn sec", onclick:() => action(() => api.regler({ activites_visible:!etat.activites }), etat.activites ? "Onglet Activités masqué" : "Onglet Activités visible")}, etat.activites ? "👁️ Activités : visible" : "🚫 Activités : masqué"),
+        h("button",{class:"btn sec", onclick:async () => { await api.deconnexion(); etat.admin = false; await rafraichir(true); }},"Se déconnecter")),
+      h("p",{class:"aide", style:"margin:12px 0 0"},"Touche « Sponsors » ou « Activités » pour afficher ou masquer l'onglet côté public.")),
     h("div",{class:"panneau"},
       h("h2",{},"⏳ Fin des votes (commune aux deux concours)"),
       h("p",{class:"aide"}, etat.fin ? "Fin programmée le " + new Date(etat.fin).toLocaleString("fr-FR",{dateStyle:"full", timeStyle:"short"}) + ". Les votes se ferment tout seuls à cette heure." : "Aucune date de fin : pas de compte à rebours affiché."),
