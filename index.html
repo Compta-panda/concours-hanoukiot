@@ -330,7 +330,15 @@ function apiSupabase(sb){
       ok(await sb.from("votes").delete().neq("voter_id",""));
       await this.regler({ tour:etat.tour+1 });   // libère les appareils qui avaient déjà voté
     },
-    async listeVotes(){ return ok(await sb.from("votes").select("*").order("created_at")) || []; },
+    async listeVotes(){
+      // la base renvoie 1 000 lignes au plus par demande : on lit les votes par paquets jusqu'au dernier
+      const tous = [];
+      for (let de = 0; ; de += 1000){
+        const paquet = ok(await sb.from("votes").select("*").order("created_at").order("id").range(de, de + 999)) || [];
+        tous.push(...paquet);
+        if (paquet.length < 1000) return tous;
+      }
+    },
     async supprimerVote(v){ ok(await sb.from("votes").delete().eq("id", v.id)); },
     async juges(){
       const [j,v] = await Promise.all([sb.from("juges").select("*").order("created_at"), sb.from("votes").select("juge_id, concours").eq("type","jury")]);
